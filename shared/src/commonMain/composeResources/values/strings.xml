@@ -3176,7 +3176,7 @@
     <!-- Translators: Button that makes the DJ move on to songs of another kind. -->
     <string name="dj_change_theme">Change the mood</string>
     <!-- Translators: Message when the DJ cannot start. -->
-    <string name="dj_not_ready">The DJ couldn't start. It needs a connection and some songs you've played or liked</string>
+    <string name="dj_not_ready">Play or like a few songs first, then try the DJ again</string>
     <!-- Translators: What the DJ is playing: songs the listener plays often or liked. -->
     <string name="dj_theme_favorites">Your favorites</string>
     <!-- Translators: What the DJ is playing: songs the listener used to play. -->
