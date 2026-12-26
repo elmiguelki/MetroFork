@@ -37,3 +37,14 @@ The watch's DJ screen controls the [DJ](dj.md) on the phone over the remote chan
 The remote control's shuffle button runs the phone's own [smart shuffle](shuffle.md#smart-shuffle). For its own queue the watch uses the same `SmartShuffleRecommender` and the same places for the suggestions. `SmartShuffle` appends them to the player's timeline and sets a shuffle order that puts one after every third song. Radio queues, queues of 15 songs or fewer and a watch without a connection only have plain shuffle. Turning shuffle off or starting another queue removes the suggestions.
 
 The watch requests radios anonymously, without the phone's listening history, blocked artists or rejected suggestions.
+
+## Releases
+
+The phone app looks for updates in this fork's GitHub releases. It only finds a release that follows these names:
+
+1. Set `appVersion` in `gradle.properties` to the Metrolist version and the fork's own release number, such as `14.2.1-2`.
+2. Tag the commit `wear-<appVersion>`.
+3. Name the phone APK `metrolist-wear-<appVersion>-movil.apk`. Name the watch APK `metrolist-wear-<appVersion>-reloj.apk`.
+4. Publish it as a normal release. Drafts and prereleases are not offered.
+
+Sign every release with the same keystore. The watch app does not update itself, so install its APK by hand.
