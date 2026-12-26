@@ -366,7 +366,8 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.metrolist.music"
+        // The Wear Data Layer only links apps with the same package name and signature, so wearApp uses this ID too.
+        applicationId = "miguelki.metrolist.music"
         minSdk = 24
         targetSdk = 37
         versionCode = 158
@@ -637,6 +638,9 @@ dependencies {
     implementation(libs.ktor.client.websockets)
     implementation(libs.okhttp)
     implementation(libs.splashscreen)
+    // Google Play services links the watch, so the FOSS flavor ships without it.
+    "standardImplementation"(libs.play.services.wearable)
+    "standardImplementation"(libs.coroutines.play.services)
 
     if (includeCrashReporting) {
         standardReleaseImplementation(libs.sentry.android.ndk)

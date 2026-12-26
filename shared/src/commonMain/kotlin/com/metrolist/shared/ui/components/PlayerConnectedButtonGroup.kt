@@ -35,7 +35,6 @@ import com.metrolist.shared.generated.resources.device_connect_title
 import com.metrolist.shared.generated.resources.fullscreen
 import com.metrolist.shared.generated.resources.lyrics
 import com.metrolist.shared.generated.resources.queue
-import com.metrolist.shared.generated.resources.shuffle
 import com.metrolist.shared.generated.resources.sleep_timer
 import com.metrolist.shared.generated.resources.subtitles
 import com.metrolist.shared.generated.resources.video_viewer
@@ -78,6 +77,7 @@ fun PlayerConnectedButtonGroup(
 ) {
     val iconSize = if (compact) 20.dp else 24.dp
     val buttonWidth = playerGroupButtonWidth(touchTarget)
+    val (shuffleIcon, shuffleLabel) = shuffleIcon()
 
     val actions =
         listOfNotNull(
@@ -98,8 +98,8 @@ fun PlayerConnectedButtonGroup(
             },
             onShuffleClick?.let {
                 PlayerControlAction(
-                    icon = MetrolistIcons.Rounded.Shuffle,
-                    contentDescription = stringResource(Res.string.shuffle),
+                    icon = shuffleIcon,
+                    contentDescription = shuffleLabel,
                     onClick = it,
                     checked = isShuffled,
                 )

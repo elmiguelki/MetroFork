@@ -10,6 +10,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
@@ -20,12 +21,27 @@ import androidx.compose.ui.unit.dp
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.beta_tag
 import com.metrolist.shared.generated.resources.mixing_enable
+import com.metrolist.shared.generated.resources.smart_reorder
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.tv.tvFocusHighlight
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun mixingTitle(): String = "${stringResource(Res.string.mixing_enable)} ${stringResource(Res.string.beta_tag)}"
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun SmartReorderButton(onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        shapes = ButtonDefaults.shapes(),
+        modifier = Modifier.height(ButtonDefaults.MinHeight).tvFocusHighlight(CircleShape),
+    ) {
+        Icon(MetrolistIcons.Outlined.SwapVert, contentDescription = null, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(stringResource(Res.string.smart_reorder), maxLines = 1)
+    }
+}
 
 /** Turns Mix on or off in the playlist header, and shows what the song analysis is doing while it is on. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

@@ -317,6 +317,42 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
         }
         group("queue", stringResource(Res.string.queue)) {
             switch(
+                id = "fewerShuffleRepeats",
+                title = stringResource(Res.string.fewer_shuffle_repeats),
+                description = stringResource(Res.string.fewer_shuffle_repeats_desc),
+                checked = settings.fewerShuffleRepeats,
+            ) { settings.fewerShuffleRepeats = it }
+            if (host.platform == SettingsPlatform.ANDROID) {
+                switch(
+                    id = "smartShuffle",
+                    title = stringResource(Res.string.smart_shuffle),
+                    description = stringResource(Res.string.smart_shuffle_desc),
+                    checked = settings.smartShuffleAvailable,
+                ) { settings.smartShuffleAvailable = it }
+                if (Automix.isSupported) {
+                    switch(
+                        id = "djMix",
+                        title = stringResource(Res.string.dj_mix),
+                        description = stringResource(Res.string.dj_mix_desc),
+                        checked = settings.djMixesSongs,
+                    ) { settings.djMixesSongs = it }
+                }
+                switch(
+                    id = "djVoice",
+                    title = stringResource(Res.string.dj_voice),
+                    description = stringResource(Res.string.dj_voice_desc),
+                    checked = settings.djSpeaks,
+                ) { settings.djSpeaks = it }
+                val hasAi = settings.hasAiCredentials
+                switch(
+                    id = "djAi",
+                    title = stringResource(Res.string.dj_ai),
+                    description = stringResource(if (hasAi) Res.string.dj_ai_desc else Res.string.dj_ai_setup_needed),
+                    checked = settings.djUsesAi && hasAi,
+                    enabled = hasAi,
+                ) { settings.djUsesAi = it }
+            }
+            switch(
                 id = "legacyShuffle",
                 title = stringResource(Res.string.legacy_shuffle),
                 description = stringResource(Res.string.legacy_shuffle_desc),

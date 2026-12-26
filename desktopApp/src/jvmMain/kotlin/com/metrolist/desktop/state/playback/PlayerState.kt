@@ -941,7 +941,7 @@ object PlayerState {
         }
     var shuffleEnabled by Settings.shared::shuffleEnabled
 
-    /** The playlist the queue started from when it was played in the playlist's own order; see [isMixingTransition]. */
+    /** The playlist the queue started from when its songs can be mixed; see [isMixingTransition]. */
     var mixingOrigin: String? by mutableStateOf(null)
         private set
 
@@ -954,7 +954,7 @@ object PlayerState {
     private fun mixingOriginFor(next: SongItem): String? =
         mixingOrigin?.takeIf { origin ->
             !ListenTogetherState.listenTogetherManager.isInRoom.value &&
-                isMixingTransition(origin, queue.shuffleEnabled.value, currentTrack, next) { it == mixedPlaylist }
+                isMixingTransition(origin, currentTrack, next) { it == mixedPlaylist }
         }
 
     private var localRepeatMode by mutableStateOf(RepeatMode.OFF)
@@ -3111,14 +3111,8 @@ object PlayerState {
         if (deviceConnect.intercept(DcPlaybackCommand(DcPlaybackAction.SHUFFLE, enabled = !shuffleEnabled))) return
         if (isListenTogetherGuest()) return
         invalidatePersistedRestore()
-        val legacy = Settings.shared.useLegacyShuffle
-        if (mixingOrigin != null && queue.isShuffled && !legacy) {
-            // Unshuffling keeps the played prefix, even if it is no longer in playlist order.
-            val snapshot = queue.snapshots.value
-            if ((0..snapshot.currentIndex).any { snapshot.originalIndices[it] != it }) mixingOrigin = null
-        }
         shuffleEnabled = !shuffleEnabled
-        queue.toggleShuffle(legacyShuffle = legacy)
+        queue.toggleShuffle(legacyShuffle = Settings.shared.useLegacyShuffle)
         transitions.queueChanged()
         persistPlaybackState()
     }
@@ -3327,6 +3321,7 @@ object PlayerState {
         songsOnly: Boolean = false,
         advanceGeneration: Boolean = true,
         expectedReplacementGeneration: Long? = null,
+        mixingOrigin: String? = null,
     ) {
         val playable = BlockedContent.filterPlayableSongs(songs)
         playable.randomOrNull()?.let {
@@ -3337,6 +3332,7 @@ object PlayerState {
                 shuffleModeEnabled = true,
                 advanceGeneration = advanceGeneration,
                 expectedReplacementGeneration = expectedReplacementGeneration,
+                mixingOrigin = mixingOrigin,
             )
         }
     }
@@ -4845,7 +4841,6 @@ object PlayerState {
         ) {
             return true
         }
-        if (mixingOrigin != null && order.indices.any { order[it] != it }) mixingOrigin = null
         queue.reorder(order)
         queueChanged()
         return true
@@ -4903,7 +4898,6 @@ object PlayerState {
             return
         }
         if (isListenTogetherGuest()) return
-        if (from != to && from in queue.items.value.indices && to in queue.items.value.indices) mixingOrigin = null
         queue.move(from, to)
         queueChanged()
     }

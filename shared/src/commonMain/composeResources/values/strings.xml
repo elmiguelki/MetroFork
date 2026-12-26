@@ -3185,6 +3185,78 @@
 
     <!-- Translators: Label for general in the multiple app screens. -->
     <string name="general">General</string>
+    <!-- Translators: Shuffle mode that mixes suggested songs into the listener's own. Shown on the shuffle button and in the settings. -->
+    <string name="smart_shuffle">Smart shuffle</string>
+    <!-- Translators: Supporting text beneath the smart shuffle option in the settings. -->
+    <string name="smart_shuffle_desc">Tap shuffle again to mix in one suggested song for every three of yours. Needs a queue of more than 15 songs</string>
+    <!-- Translators: Accessibility label of the icon that marks a song added by smart shuffle in the queue. -->
+    <string name="smart_shuffle_suggestion">Suggested by smart shuffle</string>
+    <!-- Translators: Name of the feature that plays an endless session picked for the listener, like a disc jockey. Title of its Home card and its queue. -->
+    <string name="dj">DJ</string>
+    <!-- Translators: Supporting text of the DJ card on Home. -->
+    <string name="dj_desc">A session without end, picked from what you listen to</string>
+    <!-- Translators: Queue title during a DJ session. %1$s is the name of the feature, %2$s what the current songs have in common, such as "New for you". -->
+    <string name="dj_queue_title">%1$s: %2$s</string>
+    <!-- Translators: Button that makes the DJ move on to songs of another kind. -->
+    <string name="dj_change_theme">Change the mood</string>
+    <!-- Translators: Message when the DJ cannot start. -->
+    <string name="dj_not_ready">Play or like a few songs first, then try the DJ again</string>
+    <!-- Translators: What the DJ is playing: songs the listener plays often or liked. -->
+    <string name="dj_theme_favorites">Your favorites</string>
+    <!-- Translators: What the DJ is playing: songs the listener used to play. -->
+    <string name="dj_theme_forgotten">Songs you used to play</string>
+    <!-- Translators: What the DJ is playing: songs the listener has not played before. -->
+    <string name="dj_theme_discovery">New for you</string>
+    <!-- Translators: What the DJ is playing: songs by one artist. %1$s is the artist's name. -->
+    <string name="dj_theme_artist">More from %1$s</string>
+    <!-- Translators: What the DJ is playing: songs from one decade. %1$s is its first year, such as 1980. -->
+    <string name="dj_theme_decade">From the %1$ss</string>
+    <!-- Translators: What the DJ is playing: songs the listener asked for. %1$s is what they typed or said, such as jazz for dinner. -->
+    <string name="dj_theme_request">You asked for “%1$s”</string>
+    <!-- Translators: Button that lets the listener tell the DJ what to play. Also the title of its dialog. -->
+    <string name="dj_ask">Ask the DJ</string>
+    <!-- Translators: Label of the text field in which the listener tells the DJ what to play. -->
+    <string name="dj_ask_hint">An artist, a song, a genre or a mood</string>
+    <!-- Translators: Message when the DJ has nothing that fits what the listener asked for. -->
+    <string name="dj_request_failed">The DJ found nothing for that. Try other words</string>
+    <!-- Translators: Setting that beat-matches and blends the songs of a DJ session. -->
+    <string name="dj_mix">Mix in DJ sessions</string>
+    <!-- Translators: Supporting text beneath the setting that blends the songs of a DJ session. -->
+    <string name="dj_mix_desc">Beat-match and blend the songs the DJ plays</string>
+    <!-- Translators: Setting that makes the DJ present the songs aloud. -->
+    <string name="dj_voice">DJ voice</string>
+    <!-- Translators: Supporting text beneath the DJ voice setting. -->
+    <string name="dj_voice_desc">Hear what comes next, read by your phone's text-to-speech voice</string>
+    <!-- Translators: Setting that lets an AI model write what the DJ says and pick songs for what the listener asks for. -->
+    <string name="dj_ai">AI for the DJ</string>
+    <!-- Translators: Supporting text beneath the setting that lets the DJ use AI. "AI lyrics translation" is the section in the lyrics settings. -->
+    <string name="dj_ai_desc">Picks songs for your requests and writes what the DJ says. The service from AI lyrics translation receives your requests and the titles and artists of the songs</string>
+    <!-- Translators: Supporting text beneath the setting that lets the DJ use AI while no AI model is set up. "AI lyrics translation" is the section in the lyrics settings. -->
+    <string name="dj_ai_setup_needed">Set up an AI model in AI lyrics translation first</string>
+    <!-- Translators: Message when the phone has no text-to-speech voice for the DJ. %1$s is a language. -->
+    <string name="dj_no_voice">The DJ has no voice for %1$s. Add one in your phone's text-to-speech settings</string>
+    <!-- Translators: NOT shown to anyone. Write the BCP 47 code of YOUR language, such as es or pt-BR, once you have translated every dj_say_ string below. It selects the voice that reads them. -->
+    <string name="dj_speech_language">en</string>
+    <!-- Translators: Read aloud, not shown. The DJ greets the listener at the start of a session. Another dj_say_ sentence follows it. -->
+    <string name="dj_say_welcome">Hi, it's your DJ.</string>
+    <!-- Translators: Read aloud, not shown. The DJ presents songs the listener plays often. %1$s is the title of the first song, %2$s its artist. -->
+    <string name="dj_say_favorites">Here are some of your favorites, starting with %1$s, by %2$s.</string>
+    <!-- Translators: Read aloud, not shown. The DJ presents songs the listener has not played lately. %1$s is the title of the first song, %2$s its artist. -->
+    <string name="dj_say_forgotten">You haven't played these in a while. This is %1$s, by %2$s.</string>
+    <!-- Translators: Read aloud, not shown. The DJ presents songs the listener has never played. %1$s is the title of the first song, %2$s its artist. -->
+    <string name="dj_say_discovery">Time for something new. This is %1$s, by %2$s.</string>
+    <!-- Translators: Read aloud, not shown. The DJ presents songs of one mood or genre. %1$s is the title of the first song, %2$s its artist, %3$s the mood, such as Party. -->
+    <string name="dj_say_mood">Changing the mood to %3$s, with %1$s, by %2$s.</string>
+    <!-- Translators: Read aloud, not shown. The DJ presents songs by one artist. %1$s is the title of the first song, %2$s the artist. -->
+    <string name="dj_say_artist">A few songs by %2$s now. We start with %1$s.</string>
+    <!-- Translators: Read aloud, not shown. The DJ presents songs from one decade. %1$s is the title of the first song, %2$s its artist, %3$s the first year of the decade, such as 1980. -->
+    <string name="dj_say_decade">Back to the %3$ss, with %1$s, by %2$s.</string>
+    <!-- Translators: Read aloud, not shown. The DJ presents songs the listener asked for. %1$s is the title of the first song, %2$s its artist. -->
+    <string name="dj_say_request">As you asked, this is %1$s, by %2$s.</string>
+    <!-- Translators: Heading for the setting that makes shuffle avoid recently played songs. -->
+    <string name="fewer_shuffle_repeats">Fewer repeats</string>
+    <!-- Translators: Supporting text beneath the fewer repeats option in the settings. Turning it off makes shuffle fully random. -->
+    <string name="fewer_shuffle_repeats_desc">Shuffle plays songs you heard recently later on. Turn it off for a fully random order</string>
     <!-- Translators: Player setting for the original Metrolist shuffle behavior. -->
     <string name="legacy_shuffle">Legacy shuffle</string>
     <!-- Translators: Turning this setting off shuffles only upcoming songs. -->
@@ -3435,6 +3507,16 @@
     <string name="mixing_analyzing">Analyzing…</string>
     <string name="mixing_wait_wifi">Waiting for Wi-Fi</string>
     <string name="mixing_wait_cool">Waiting to cool down</string>
+    <!-- Translators: Button and dialog title. Sorts the songs of a mixed playlist so that each one blends well into the next. -->
+    <string name="smart_reorder">Smart reorder</string>
+    <!-- Translators: Explanation in the smart reorder dialog. -->
+    <string name="smart_reorder_desc">Changes the playlist's order by tempo and key so each song blends into the next. The first song stays first, and songs that aren't analyzed go last</string>
+    <!-- Translators: Progress in the smart reorder dialog. %1$d is how many songs have a known tempo and key, %2$d how many the playlist has. -->
+    <string name="smart_reorder_analyzed">%1$d of %2$d songs analyzed</string>
+    <!-- Translators: Button in the smart reorder dialog that finds the tempo and key of the remaining songs, downloading them if needed. -->
+    <string name="smart_reorder_analyze">Analyze the rest</string>
+    <!-- Translators: Message after smart reorder, shown with an Undo button. -->
+    <string name="smart_reorder_done">Playlist reordered</string>
     <!-- Translators: Title of the sheet that edits how one song of a mixed playlist blends into the next. -->
     <string name="mixing_transition_title">Transition</string>
     <!-- Translators: Where a transition starts in a song, shown while dragging it. %1$s is a time such as 3:07.1, %2$d a bar number and %3$d the beat in that bar. -->
@@ -6290,4 +6372,37 @@
     <string name="remote_api_revoke">Revoke</string>
     <!-- Translators: %1$s is the name of a client. -->
     <string name="remote_api_revoke_message">%1$s is disconnected and can no longer connect. This cannot be undone.</string>
+
+    <!-- Wear OS app. Its screens are about 200 dp wide, so keep these short. -->
+    <!-- Translators: Status on the watch while it exchanges library changes with the phone. -->
+    <string name="wear_syncing">Syncing with phone</string>
+    <!-- Translators: Action on the watch that exchanges library changes with the phone now. -->
+    <string name="wear_sync_now">Sync with phone</string>
+    <!-- Translators: Status on the watch when the last sync failed. Tapping it syncs again. -->
+    <string name="wear_sync_failed">Sync failed. Tap to retry.</string>
+    <!-- Translators: Status on the watch when Metrolist on the paired phone cannot be reached. -->
+    <string name="wear_phone_unavailable">Phone not in reach</string>
+    <!-- Translators: Empty state on the watch before the first sync. -->
+    <string name="wear_library_hint">Keep the phone with Metrolist nearby to bring your library to this watch.</string>
+    <!-- Translators: Supporting text on the watch beneath the DJ, which plays on the paired phone. -->
+    <string name="wear_on_phone">On your phone</string>
+    <!-- Translators: Action on the watch that opens the controls for music playing on the phone. -->
+    <string name="wear_control_phone">Control phone</string>
+    <!-- Translators: Action on the watch that continues the song and queue on the phone. -->
+    <string name="wear_play_on_phone">Play on phone</string>
+    <!-- Translators: Switch in the watch settings. When off, playback on the watch waits for headphones. -->
+    <string name="wear_use_speaker">Use watch speaker</string>
+    <!-- Translators: Shown in the watch player when playback waits for Bluetooth headphones. -->
+    <string name="wear_connect_headphones">Connect headphones</string>
+    <!-- Translators: Shown in the watch player when a song is not stored on the watch and cannot be loaded. -->
+    <string name="wear_song_unavailable">Song unavailable offline</string>
+    <!-- Translators: Download progress of a playlist on the watch. %1$d is the number of downloaded songs, %2$d the total. -->
+    <string name="wear_download_progress">%1$d of %2$d songs</string>
+    <!-- Translators: Empty state of the downloads screen on the watch. -->
+    <string name="wear_downloads_hint">Open a playlist and tap Download to play it without a connection.</string>
+    <!-- Translators: Action on the watch that tries failed song downloads again. %1$d is the number of songs. -->
+    <plurals name="wear_retry_failed">
+        <item quantity="one">Retry %1$d failed song</item>
+        <item quantity="other">Retry %1$d failed songs</item>
+    </plurals>
 </resources>

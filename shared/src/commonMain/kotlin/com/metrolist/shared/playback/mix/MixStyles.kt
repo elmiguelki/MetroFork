@@ -30,6 +30,27 @@ class MixAutomation(
     val softClip: Boolean = false,
 ) {
     companion object {
+        /** Leaves both songs as they are, for a blend that already faded their parts. */
+        val layered =
+            MixAutomation(
+                volumeOut = Curve.constant(1.0),
+                volumeIn = Curve.constant(1.0),
+                eqLowOut = neutral,
+                eqMidOut = neutral,
+                eqHighOut = neutral,
+                eqLowIn = neutral,
+                eqMidIn = neutral,
+                eqHighIn = neutral,
+                cutoffOut = neutral,
+                cutoffIn = neutral,
+                noiseColorOut = neutral,
+                echoWet = Curve.constant(0.0),
+                reverbWet = Curve.constant(0.0),
+                delayWet = Curve.constant(0.0),
+                effectBeats = 1.0,
+                softClip = true,
+            )
+
         fun of(
             bars: Int,
             volume: Int,

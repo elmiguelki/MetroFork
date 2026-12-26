@@ -45,6 +45,7 @@ import com.metrolist.shared.playback.ffmpeg.DirectPlaybackCache
 import com.metrolist.shared.playback.fromPlaylist
 import com.metrolist.shared.playback.isRecommendationGeneratedQueueSource
 import com.metrolist.shared.playback.isRecommendedQueueSource
+import com.metrolist.shared.playback.isSmartShuffleQueueSource
 import com.metrolist.shared.playback.shouldPlayAfterSongChange
 import com.metrolist.shared.settings.MusicVideoQuality
 import com.metrolist.shared.settings.ResumeOnOpenMode
@@ -281,6 +282,8 @@ class PlayerConnection(
 
     private val _shuffleModeEnabled = MutableStateFlow(false)
     override val shuffleModeEnabled: StateFlow<Boolean> = _shuffleModeEnabled.asStateFlow()
+    private val _smartShuffleEnabled = MutableStateFlow(false)
+    override val smartShuffleEnabled: StateFlow<Boolean> = _smartShuffleEnabled.asStateFlow()
 
     private val _repeatMode = MutableStateFlow(0)
     override val repeatMode: StateFlow<Int> = _repeatMode.asStateFlow()
@@ -708,6 +711,9 @@ class PlayerConnection(
             service.shuffleModeEnabled.collect { _shuffleModeEnabled.value = it }
         }
         scope.launch {
+            service.smartShuffleEnabled.collect { _smartShuffleEnabled.value = it }
+        }
+        scope.launch {
             player.playbackStateFlow.collect {
                 _playbackState.value =
                     when (it) {
@@ -1009,7 +1015,7 @@ class PlayerConnection(
                     if (songs.isEmpty()) {
                         Toast.makeText(context, getString(Res.string.playlist_unavailable), Toast.LENGTH_SHORT).show()
                     } else if (shuffle) {
-                        shuffleQueue(songs, title, finite = true, playlistPage = page)
+                        shuffleQueue(songs, title, finite = true, playlistPage = page, mixingOrigin = playlistId)
                     } else {
                         playQueue(
                             songs,
@@ -1038,6 +1044,7 @@ class PlayerConnection(
         finite: Boolean = false,
         playlistPage: PlaylistPage? = null,
         songsOnly: Boolean = false,
+        mixingOrigin: String? = null,
     ) {
         val playableSongs = playableQueueSongs(songs)
         if (playableSongs.isEmpty()) return
@@ -1050,6 +1057,7 @@ class PlayerConnection(
             playlistPage = playlistPage,
             songsOnly = songsOnly,
             startVideo = false,
+            mixingOrigin = mixingOrigin,
         )
     }
 
@@ -1283,6 +1291,14 @@ class PlayerConnection(
         ensureConnected()
         isConnected.first { it }
         musicService?.mixingAnalysis?.enqueue(playlistId, songs)
+    }
+
+    /** Analyzes all [songs] now, also on battery. */
+    fun analyzeAllForMixing(
+        playlistId: String,
+        songs: List<SongItem>,
+    ) {
+        musicService?.mixingAnalysis?.request(playlistId, songs)
     }
 
     /** Analyzes the pair open in the transition editor before the rest of its playlist. */
@@ -1622,6 +1638,7 @@ class PlayerConnection(
             return
         }
         val service = musicService
+        if (service?.enableSmartShuffle() == true) return
         _shuffleModeEnabled.value =
             if (service != null) {
                 val enabled = !service.player.isShuffleEnabled
@@ -1665,6 +1682,27 @@ class PlayerConnection(
                 musicService?.playMix(song, startPlaying = localSongChangeStartsPlayback())
             }
         }
+    }
+
+    /** Starts a DJ session. Returns false when the DJ knows nothing about the listener yet or cannot load anything. */
+    suspend fun startDj(): Boolean {
+        val generation = reserveExplicitPlaybackGeneration()
+        awaitConnected()
+        val session = musicService?.djSession ?: return false
+        return session.start { generation == explicitPlaybackGeneration }
+    }
+
+    /** Makes the DJ play what [request] describes. Returns false when nothing fits. */
+    suspend fun askDj(request: String): Boolean {
+        val generation = reserveExplicitPlaybackGeneration()
+        awaitConnected()
+        val session = musicService?.djSession ?: return false
+        return session.ask(request) { generation == explicitPlaybackGeneration }
+    }
+
+    override fun changeDjTheme() {
+        if (deferUntilConnected { changeDjTheme() }) return
+        musicService?.djSession?.changeTheme()
     }
 
     override fun selectQueueChip(chipId: String) {
@@ -1806,8 +1844,14 @@ class PlayerConnection(
     override fun removeQueueEntries(entryKeys: Set<Long>): QueueRemoval? {
         val player = musicService?.player ?: return null
         val indices = queueEntryIndices(player.queueState.value, entryKeys) ?: return null
-        return removeQueueItems(indices, player.queueSnapshot())
+        return removeQueueItems(indices, player.queueSnapshot())?.also { it.rejectSmartSuggestions(true) }
     }
+
+    private fun QueueRemoval.rejectSmartSuggestions(rejected: Boolean) =
+        Settings.shared.setSmartSuggestionsRejected(
+            items.filter { it.song.queueSourceTitle.isSmartShuffleQueueSource() }.mapTo(mutableSetOf()) { it.song.id },
+            rejected,
+        )
 
     fun removeQueueItems(
         indices: Set<Int>,
@@ -1882,6 +1926,7 @@ class PlayerConnection(
         }
         if (AndroidListenTogetherManager.isGuestPlaybackLocked) return
         removals.asReversed().forEach(player::restoreQueueItems)
+        removals.forEach { it.rejectSmartSuggestions(false) }
     }
 
     fun moveQueueItem(

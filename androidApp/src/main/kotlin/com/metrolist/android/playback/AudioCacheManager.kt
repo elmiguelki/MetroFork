@@ -1148,6 +1148,39 @@ class AudioCacheManager(
             }
         }
 
+    /**
+     * Writes [song] to [target] for a paired watch and returns its MIME type. Stored audio is copied; otherwise the stream
+     * from [resolve] goes straight to [target], so the song does not appear in this device's cache or downloads.
+     */
+    internal suspend fun exportAudio(
+        song: SongItem,
+        target: File,
+        resolve: suspend () -> PlaybackResource?,
+    ): String? =
+        withContext(Dispatchers.IO) {
+            val stored = database.dao().cachedAudio(song.id)
+            if (stored != null && audioAvailable(stored.filePath, readSpanProbe = true)) {
+                copyAudioTo(stored.filePath, target)
+                if (hasIntactAudioContainer(target)) return@withContext stored.mimeType
+            }
+            val resource = resolve() ?: return@withContext null
+            requireDownloadableAudioResource(resource)
+            val mimeType =
+                if (resource.isSabr) {
+                    downloadSabrAudio(resource, target, maxBytes = MAX_AUDIO_BYTES)
+                    checkNotNull(resource.sabrBootstrap).mimeType.substringBefore(';')
+                } else {
+                    downloadWithRangeFallback(
+                        control = null,
+                        range = { downloadWithRanges(resource, target, null) { _, _ -> } },
+                        single = { downloadSingleStream(resource, target, null, { _, _ -> }) },
+                        onRangeFailure = { Timber.tag(TAG).w(it, "range export failed, falling back to single stream") },
+                    )
+                }
+            check(target.length() >= MIN_AUDIO_BYTES && hasIntactAudioContainer(target)) { "Exported audio is corrupt" }
+            mimeType
+        }
+
     @OptIn(ExperimentalCoilApi::class)
     private suspend fun storeAudioFile(
         song: SongItem,

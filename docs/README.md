@@ -23,6 +23,9 @@ Read these when working on the corresponding feature. They are not prerequisites
 | Offline mode and guards for network code | [Offline mode](offline-mode.md) |
 | Android service binding and startup | [Android startup](android-startup.md) |
 | Android TV detection and remote-control focus | [Android TV](android-tv.md) |
+| Shuffle order and smart shuffle | [Shuffle](shuffle.md) |
+| DJ sessions, themes and blending | [DJ](dj.md) |
+| Watch app, phone link and offline playlists | [Wear OS](wear-os.md) |
 | Device pairing and remote playback | [Device Connect](device-connect.md) |
 | Script and AI assistant access, JSON endpoints and the MCP adapter | [Remote API](remote-api.md) |
 | Shared rooms, codecs and invitation links | [Listen Together](listen-together.md) |

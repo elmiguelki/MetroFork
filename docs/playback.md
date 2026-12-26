@@ -50,6 +50,28 @@ The filtered list uses data from NuclearBlox's SoundProof under [ODbL 1.0](https
 
 A blend uses the ordinary crossfade state with `isMix` set. Both covers shrink into cookies while it plays, and the incoming one grows into place at the end. Title, lyrics, seek bar, media information and listening history follow actual playback, so they change at the handoff.
 
+Mix follows the queue in any order. `mixingOrigin` is the playlist a queue came from, and `isMixingTransition` allows a blend between any two songs of it, so shuffled queues and smart shuffle's suggestions mix too. A pair with a Custom transition keeps it wherever the two songs meet in that order; every other pair uses Auto. Songs added by hand or by autoplay, filtered lists and sorted lists that are not shuffled play without blends. A Device Connect update that changes the order ends Mix for that queue.
+
+## Auto blends
+
+Two songs are beat-matched when their tempos, counted normally or at double time, are within about 15% (`MAX_BEATMATCH_STRETCH`). The incoming song follows up to 6% alone. `OutgoingWarp` covers the rest: the outgoing song drifts towards the other tempo during the six seconds before the blend, so the splice starts there and not where the blend does. Local speed may go up to 12% because played beats are uneven. A song that keeps changing tempo can still fail that check and gets the timed crossfade.
+
+Auto lasts up to eight bars or 20 seconds, and up to four bars when the keys clash. `LayeredMix.kt` splits each song into drums, bass, lead and the rest, and `LayerRecipe` changes them over one after the other:
+
+- Matched: drums and instruments overlap, basses swap halfway, and the outgoing lead leaves before the incoming one enters.
+- Clashing keys: mainly the drums overlap.
+- No beat match: a five-second crossfade in which the drums and basses never play together.
+
+The parts come from a spectrogram, not from a separation model. Sounds that spread across frequencies count as drums. Held sounds in the middle of the stereo image count as lead, which includes centred instruments. In a mono recording every held sound is lead. The parts always add up to the original, so an unchanged song stays exact. Presets and Custom curves keep their own volume and EQ and share only the tempo change.
+
+## Smart reorder
+
+On Android an editable mixed playlist can be sorted by tempo and key. `smartMixOrder` in [SmartReorder.kt](../shared/src/commonMain/kotlin/com/metrolist/shared/playback/SmartReorder.kt) gives each neighbouring pair a cost: the stretch that beat matching needs, a penalty when the tempos cannot be matched, and the distance on the Camelot wheel. It starts at the playlist's first song, always takes the cheapest next one, and then moves runs of up to three songs until nothing improves. Pairs with a Custom transition stay together. Songs without a tempo go last.
+
+[Spotify only says](https://newsroom.spotify.com/2026-02-25/smart-reorder-playlist-mixing/) that its Smart Reorder uses BPM and key, so the costs are ours.
+
+On battery only the songs about to play are analyzed. The dialog can request the rest, which downloads songs that are not stored, under the same network and heat rules. The new order is stored one move at a time, for YouTube playlists too, and only for the songs outside the longest run already in order. Undo stores the old order the same way.
+
 ## Android track transitions
 
 An eligible Mix pair uses the same player's playlist even with ordinary crossfade enabled. The next song starts at zero if no blend is ready. Otherwise Android replaces the outgoing tail with the rendered blend and sets the incoming window's default position to the first unplayed part of that song. The full song remains seekable. Promotion clears the entry point so repeat starts at zero. Switching Mix on during a song applies from the next song that loads, because the playing source has no splice.

@@ -8,7 +8,10 @@ import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.settings.MusicVideoQuality
 import com.metrolist.shared.state.SongLikeState
 import com.metrolist.shared.youtube.playback.PlaybackResource
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+
+private val alwaysOff: StateFlow<Boolean> = MutableStateFlow(false)
 
 interface PlayerSession {
     val isConnected: StateFlow<Boolean>
@@ -25,6 +28,9 @@ interface PlayerSession {
     val progress: StateFlow<Float>
     val bufferedProgress: StateFlow<Float>
     val shuffleModeEnabled: StateFlow<Boolean>
+
+    /** Shuffle also mixes in suggestions. Players without smart shuffle never turn it on. */
+    val smartShuffleEnabled: StateFlow<Boolean> get() = alwaysOff
 
     /** Media3 repeat mode constants: 0 = off, 1 = one, 2 = all. */
     val repeatMode: StateFlow<Int>
@@ -88,6 +94,9 @@ interface PlayerSession {
     fun cycleRepeatMode()
 
     fun toggleShuffle()
+
+    /** Moves a DJ session on to a block with another theme. */
+    fun changeDjTheme() = Unit
 
     fun startRadio(song: SongItem)
 

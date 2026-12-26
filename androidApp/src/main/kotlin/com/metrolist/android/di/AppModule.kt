@@ -11,6 +11,7 @@ import com.metrolist.android.playback.AudioCacheManager
 import com.metrolist.android.playback.ExoPlaybackBenchmarkPlayer
 import com.metrolist.android.playback.PlayerConnection
 import com.metrolist.android.playback.SongDownloadManager
+import com.metrolist.android.wear.WearRequestHandler
 import com.metrolist.android.widget.MetrolistWidgetManager
 import com.metrolist.android.widget.PlaylistWidgetManager
 import com.metrolist.innertubex.InnerTube
@@ -83,6 +84,16 @@ fun appModule(beforeDatabaseOpen: () -> Unit) =
             PlayerConnection(
                 context = androidContext(),
                 scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            )
+        }
+
+        single<WearRequestHandler> {
+            WearRequestHandler(
+                context = androidContext(),
+                database = get(),
+                audioCacheManager = get(),
+                playerConnection = get(),
+                applicationScope = get(),
             )
         }
 

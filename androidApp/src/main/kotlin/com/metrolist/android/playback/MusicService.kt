@@ -87,6 +87,7 @@ import com.metrolist.innertubex.extraction.TokenProvider
 import com.metrolist.innertubex.extraction.strategy.PlaybackClientCatalog
 import com.metrolist.shared.BuildConfig
 import com.metrolist.shared.api.PlaylistPage
+import com.metrolist.shared.api.lyrics.LyricsTranslationClient
 import com.metrolist.shared.api.musicvideo.MusicVideoResolver
 import com.metrolist.shared.cast.CAST_TEMPORARY_FILE_PROFILE
 import com.metrolist.shared.cast.CastConnectionStatus
@@ -127,6 +128,8 @@ import com.metrolist.shared.model.isVideoSong
 import com.metrolist.shared.model.playlistOccurrenceIdentity
 import com.metrolist.shared.model.previewThumbnailUrl
 import com.metrolist.shared.playback.CACHED_AUDIO_PROFILE_ID
+import com.metrolist.shared.playback.DJ_QUEUE_ORIGIN
+import com.metrolist.shared.playback.DjRequestFinder
 import com.metrolist.shared.playback.MusicQueueEntry
 import com.metrolist.shared.playback.PauseOnMuteController
 import com.metrolist.shared.playback.PlaybackErrorContext
@@ -409,6 +412,7 @@ class MusicService :
     private val audioCacheManager: AudioCacheManager by inject()
     private val musicVideoResolver: MusicVideoResolver by inject()
     private val database: MusicDatabase by inject()
+    private val djCommentator: LyricsTranslationClient by inject()
     private val widgetManager: MetrolistWidgetManager by inject()
 
     lateinit var player: AndroidPlaybackPlayer
@@ -536,6 +540,10 @@ class MusicService :
     private val carConnected = MutableStateFlow(false)
 
     val isQueueLoading: StateFlow<Boolean> get() = queueCoordinator.isQueueLoading
+    val smartShuffleEnabled: StateFlow<Boolean> get() = queueCoordinator.smartShuffleEnabled
+
+    fun enableSmartShuffle(): Boolean = queueCoordinator.enableSmartShuffle()
+
     val isReconnecting = MutableStateFlow(false)
     val isPlaybackLoading: StateFlow<Boolean> get() = queueCoordinator.isPlaybackLoading
     val queueTitle: StateFlow<String?> get() = queueCoordinator.queueTitle
@@ -1959,6 +1967,9 @@ class MusicService :
             if (castManager.state.value.isConnected) stopCastPlayback()
         }
         queueCoordinator.observeAutoLoadMore()
+        queueCoordinator.observeSmartShuffle()
+        djSession.observe()
+        djHost.observe()
         serviceScope.launch {
             combine(
                 player.currentPosition
@@ -3833,6 +3844,27 @@ class MusicService :
         }
     }
 
+    private val djHost by lazy {
+        AndroidDjHost(serviceScope, this, player, djCommentator) {
+            !castManager.state.value.isConnected && !AndroidDeviceConnect.manager.remote.isFollowing
+        }
+    }
+
+    private val djRequests =
+        DjRequestFinder({ GlobalYouTubeRepository.instance }) { request ->
+            if (Settings.shared.djUsesAi && Settings.shared.hasAiCredentials) {
+                djCommentator.pickDjSongs(request).getOrDefault(emptyList())
+            } else {
+                emptyList()
+            }
+        }
+
+    internal val djSession by lazy {
+        AndroidDjSession(serviceScope, player, queueCoordinator, AndroidDjLibrary(database.dao()), djHost, djRequests) { songs ->
+            if (Automix.isSupported) mixingAnalysis.enqueue(DJ_QUEUE_ORIGIN, songs)
+        }
+    }
+
     /** A complete local copy of [song] with its loudness gain, for the transition editor's live preview. */
     suspend fun mixPreviewSource(song: SongItem): MixPreviewSource? {
         val resource = fetchPlaybackResource(song, wantVideo = false).resource
@@ -4110,6 +4142,7 @@ class MusicService :
         AndroidDeviceConnect.manager.remote.detach(syncPlayback.port)
         castManager.closeImmediately()
         serviceScope.cancel()
+        djHost.release()
     }
 
     private data class PlaybackFetchResult(

@@ -113,6 +113,9 @@ interface AndroidPlaybackPlayer {
 
     fun setSleepTimerGain(gain: Float)
 
+    /** Lowers the music while the DJ talks. */
+    fun setSpeechGain(gain: Float)
+
     fun applyAudioPreferences()
 
     fun setTransitionVolume(level: Float)
@@ -226,6 +229,8 @@ interface AndroidPlaybackPlayer {
     )
 
     fun toggleShuffle(preserveHistory: Boolean = true): Boolean
+
+    fun insertSmartSuggestions(songs: List<SongItem>)
 
     fun restoreShuffleMode(enabled: Boolean)
 

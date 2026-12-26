@@ -824,6 +824,7 @@ class ExoPlaybackPlayer(
     private var liveSessionAccumulatedMs = 0L
 
     private var sleepTimerGain = 1f
+    private var speechGain = 1f
     private var transitionGain = 1f
     private var nextTransitionGain = 0f
 
@@ -1473,6 +1474,11 @@ class ExoPlaybackPlayer(
         applyPlaybackGains()
     }
 
+    override fun setSpeechGain(gain: Float) {
+        speechGain = gain.coerceIn(0f, 1f)
+        applyPlaybackGains()
+    }
+
     private fun canReopenCurrentSource(): Boolean {
         val uri = exo.currentMediaItem?.localConfiguration?.uri ?: return false
         return if (uri.scheme == "file") uri.path?.let { File(it).canRead() } == true else PlaybackNetworkStateStore.current.connected
@@ -1701,13 +1707,12 @@ class ExoPlaybackPlayer(
         toIndex: Int,
         updatedItem: SongItem?,
     ) {
-        // Play next and recommendation promotions supply the item to keep or update.
-        if (queue.move(fromIndex, toIndex, updatedItem) && updatedItem == null) mixingOrigin = null
+        queue.move(fromIndex, toIndex, updatedItem)
         cancelNextIfQueueTargetChanged()
     }
 
     override fun reorderQueue(order: List<Int>) {
-        if (queue.reorder(order)) mixingOrigin = null
+        queue.reorder(order)
         cancelNextIfQueueTargetChanged()
     }
 
@@ -1788,15 +1793,14 @@ class ExoPlaybackPlayer(
     }
 
     override fun toggleShuffle(preserveHistory: Boolean): Boolean {
-        val legacy = Settings.shared.useLegacyShuffle
-        if (mixingOrigin != null && queue.isShuffled && !legacy) {
-            // Unshuffling retains the played prefix, which may no longer be in playlist order.
-            val snapshot = queue.snapshots.value
-            if ((0..snapshot.currentIndex).any { snapshot.originalIndices[it] != it }) mixingOrigin = null
-        }
-        queue.toggleShuffle(preserveHistory, legacyShuffle = legacy)
+        queue.toggleShuffle(preserveHistory, legacyShuffle = Settings.shared.useLegacyShuffle)
         cancelNextIfQueueTargetChanged()
         return queue.isShuffled
+    }
+
+    override fun insertSmartSuggestions(songs: List<SongItem>) {
+        queue.insertSmartSuggestions(songs)
+        cancelNextIfQueueTargetChanged()
     }
 
     override fun restoreShuffleMode(enabled: Boolean) {
@@ -2529,7 +2533,7 @@ class ExoPlaybackPlayer(
         player.volume =
             playbackOutputGain(
                 effectivePlaybackVolume(_volume.value, audioOutputEnabled),
-                sleepTimerGain,
+                sleepTimerGain * speechGain,
                 if (tracker.fade == null) gain else 1f,
                 if (spliceProcessors[player]?.mixing == true) 1f else resource.normalizationGain().coerceAtMost(1f),
             )
@@ -2682,7 +2686,7 @@ class ExoPlaybackPlayer(
         val cancelMix =
             automixTransition?.let {
                 automixOutgoingKey != currentQueueEntryKey() ||
-                    ((isShuffleEnabled || mixingOrigin == null) && getRealtimePositionMs() < it.fadeStartMs)
+                    (mixingOrigin == null && getRealtimePositionMs() < it.fadeStartMs)
             } == true
         if (cancelMix ||
             isPreloadedQueueTargetChanged(nextToken, queue.peekNext()?.id) ||

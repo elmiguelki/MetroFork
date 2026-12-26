@@ -62,13 +62,14 @@ data class GitHubRelease(
     @SerialName("target_commitish") val targetCommit: String? = null,
     val assets: List<GitHubReleaseAsset> = emptyList(),
 ) {
-    val version: String get() = tagName.removePrefix("v")
+    /** The fork's tags are `wear-`, the Metrolist version it is based on and the fork's own release number. */
+    val version: String get() = tagName.removePrefix(FORK_TAG_PREFIX)
     val isNightly: Boolean get() = tagName == NIGHTLY_TAG && !draft
 
     /** Nightlies share one tag, so their package digest tells them apart. */
     val updateKey: String get() = if (isNightly) "$NIGHTLY_TAG:${apk?.digest}" else version
     val isPublishedStable: Boolean
-        get() = !draft && !prerelease && ReleaseVersion.parse(tagName)?.prerelease?.isEmpty() == true
+        get() = !draft && !prerelease && ReleaseVersion.parse(version) != null
     val apk: GitHubReleaseAsset?
         get() {
             val candidates =
@@ -77,11 +78,8 @@ data class GitHubRelease(
                         asset.name.endsWith(".apk", ignoreCase = true) &&
                         BLOCKED_APK_MARKERS.none { marker -> asset.name.contains(marker, ignoreCase = true) }
                 }
-            val preferredNames =
-                PREFERRED_APK_NAMES + listOf("metrolist-android-$version.apk", "metrolist-android-$version-universal.apk")
-            return preferredNames.firstNotNullOfOrNull { preferred ->
-                candidates.singleOrNull { it.name.equals(preferred, ignoreCase = true) }
-            }
+            // A release also contains the watch app, which has the same package name and signature.
+            return candidates.singleOrNull { it.name.equals("metrolist-wear-$version-movil.apk", ignoreCase = true) }
         }
 }
 
@@ -130,8 +128,8 @@ enum class UpdateFailure { CHECK, NO_APK, DOWNLOAD, DIGEST, INSTALL }
 
 object AppUpdateManager {
     const val CHANNEL_ID = "updates"
-    private const val RELEASES_URL = "https://api.github.com/repos/MetrolistGroup/Metrolist/releases?per_page=50"
-    private const val NIGHTLY_RELEASE_URL = "https://api.github.com/repos/MetrolistGroup/Metrolist/releases/tags/$NIGHTLY_TAG"
+    private const val RELEASES_URL = "https://api.github.com/repos/elmiguelki/Metrolist/releases?per_page=50"
+    private const val NIGHTLY_RELEASE_URL = "https://api.github.com/repos/elmiguelki/Metrolist/releases/tags/$NIGHTLY_TAG"
     private const val NOTIFICATION_ID = 1400
     private const val INSTALL_RESULT_NOTIFICATION_ID = 1401
     private const val INSTALL_PROMPT_NOTIFICATION_ID = 1402
@@ -311,7 +309,7 @@ object AppUpdateManager {
                         }
                     val publicReleases =
                         allReleases
-                            .filter { release -> !release.draft && ReleaseVersion.parse(release.tagName) != null }
+                            .filter { release -> !release.draft && ReleaseVersion.parse(release.version) != null }
                             .sortedWith { left, right -> compareVersions(right.version, left.version) }
                     mutableReleases.value = publicReleases
                     if (!crashRecovery) Settings.shared.cachedUpdateReleasesJson = json.encodeToString(publicReleases)
@@ -1056,12 +1054,6 @@ object AppUpdateManager {
 }
 
 private const val CHECK_INTERVAL_MILLIS = 60 * 60 * 1_000L
-private const val CACHE_SOURCE = "github-releases-metrolist-v1"
-private val PREFERRED_APK_NAMES =
-    listOf(
-        "Metrolist.apk",
-        "Metrolist-Android-release.apk",
-        "androidApp-release.apk",
-        "nightly-Metrolist-Android-release.apk",
-    )
+private const val CACHE_SOURCE = "github-releases-elmiguelki-v1"
+private const val FORK_TAG_PREFIX = "wear-"
 private val BLOCKED_APK_MARKERS = listOf("debug", "unsigned", "unaligned", "test", "benchmark")

@@ -3,13 +3,13 @@ package com.metrolist.shared.playback.automix
 import com.metrolist.shared.db.entities.SONG_ANALYSIS_KEY_SUFFIX
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.playback.BEATS_PER_BAR
-import com.metrolist.shared.playback.MAX_BEATMATCH_STRETCH
 import com.metrolist.shared.playback.MixTempo
 import com.metrolist.shared.playback.MixingTransitionSpec
 import com.metrolist.shared.playback.barAlignedBeat
 import com.metrolist.shared.playback.crossfadeNextStartSeconds
 import com.metrolist.shared.playback.crossfadeSeconds
 import com.metrolist.shared.playback.fitTempo
+import com.metrolist.shared.playback.mix.MixAutomation
 import com.metrolist.shared.playback.mix.smoothStep
 import com.metrolist.shared.playback.nearestIndex
 import com.metrolist.shared.playback.playbackCrossfadeProgress
@@ -91,13 +91,15 @@ class AutomixEngine {
         isCancelled: () -> Boolean,
         outgoingTempo: MixTempo?,
         incomingTempo: MixTempo?,
+        keysClash: Boolean = false,
     ): AutomixTransition? {
         val rate = outgoing.sampleRate
         val timing = timingOf(spec, outgoingTempo, incomingTempo)
-        val blend = Blend(timing, rate, outgoing.endFrame, incoming::read)
-        if (blend.start <= 0 || blend.start < outgoing.startFrame || blend.start >= blend.end) return null
+        val blend = Blend(timing, rate, outgoing.endFrame, outgoing::read, incoming::read, layerRecipe(spec, timing, keysClash))
+        if (blend.spliceStart <= 0 || blend.spliceStart < outgoing.startFrame || blend.start >= blend.end) return null
         if (blend.incomingFrame(blend.start) < incoming.startFrame || blend.resumeFrame >= incoming.endFrame) return null
-        val gain = blend.levelMatch(outgoing::read, isCancelled)
+        val gain = blend.levelMatch(isCancelled)
+        blend.prepare(isCancelled)
         val mix =
             AutomatedMix(
                 rate,
@@ -105,16 +107,16 @@ class AutomixEngine {
                 timing.fadeEnd,
                 incomingGain,
                 gain,
-                spec.automation(),
-                outgoingTempo?.at(timing.fadeStart)?.bpm,
+                blend.automation(spec),
+                timing.outgoingBpm,
             )
         return AutomixTransition(
             sampleRate = rate,
-            startFrame = blend.start,
+            startFrame = blend.spliceStart,
             endFrame = blend.end,
-            pcm = renderMix(mix, blend, outgoing::read, incomingGain.coerceAtMost(1f), isCancelled),
+            pcm = renderMix(mix, blend, incomingGain.coerceAtMost(1f), isCancelled),
             nextStartMs = blend.nextStartMs,
-            fadeStartMs = (timing.fadeStart * 1000).roundToLong(),
+            fadeStartMs = (timing.spliceStart * 1000).roundToLong(),
             fadeEndMs = (timing.fadeEnd * 1000).roundToLong(),
             resumePcm = incoming.read(blend.resumeFrame - rate / 10, rate / 5),
             headroom = incomingGain.coerceAtLeast(1f),
@@ -124,7 +126,8 @@ class AutomixEngine {
 
 /**
  * The blend's place in both songs, in seconds: it runs from [fadeStart] to [fadeEnd] on the outgoing song's clock, the
- * incoming song follows [plan] from [incomingStart], and the outgoing one is gone after [handoff].
+ * incoming song follows [plan] from [incomingStart], and the outgoing one is gone after [handoff]. With a [warp] that clock
+ * is the output's, and the outgoing song leaves its own from [spliceStart].
  */
 internal class Timing(
     val fadeStart: Double,
@@ -133,7 +136,13 @@ internal class Timing(
     val incomingStart: Double,
     val plan: MixPlan?,
     val bar: Double,
+    val outgoingBpm: Double?,
+    val warp: OutgoingWarp? = null,
 ) {
+    val spliceStart get() = warp?.start ?: fadeStart
+
+    fun outgoingSeconds(seconds: Double) = warp?.source(seconds) ?: seconds
+
     fun incomingSeconds(seconds: Double) = plan?.secondSourceTime(seconds) ?: crossfadeNextStartSeconds(fadeStart, incomingStart, seconds)
 
     fun incomingFrame(
@@ -154,15 +163,17 @@ internal fun timingOf(
     // Without beats at the start the blend isn't matched, but it still lasts as many bars as chosen.
     val outgoingBpm = (outgoing ?: outgoingTempo?.edge(outgoing = true))?.bpm ?: outgoingTempo?.bpm
     val bar = crossfadeSeconds(1, outgoingBpm, fallbackSeconds = spec.blendSeconds(outgoingBpm) / spec.bars)
+    val warp = if (spec.beatMatch) OutgoingWarp.between(outgoing?.bpm, incoming?.bpm, outgoingStart) else null
+    val heard = if (warp == null) spec else spec.copy(outgoingStartMs = (warp.output(outgoingStart) * 1000).roundToLong())
     val plan =
         if (spec.beatMatch && outgoing != null && incoming != null) {
-            planBeatMatched(outgoing, incoming, spec, AUTOMIX_ANALYSIS_SAMPLE_RATE)
+            planBeatMatched(warp?.warp(outgoing) ?: outgoing, incoming, heard, AUTOMIX_ANALYSIS_SAMPLE_RATE)
         } else {
             null
         }
     if (plan == null) {
         val end = outgoingStart + spec.blendSeconds(outgoingBpm)
-        return Timing(outgoingStart, end, end, incomingStart, null, bar)
+        return Timing(outgoingStart, end, end, incomingStart, null, bar, outgoingBpm)
     }
     return Timing(
         fadeStart = plan.startSeconds,
@@ -171,17 +182,42 @@ internal fun timingOf(
         incomingStart = plan.secondSourceTime(plan.startSeconds),
         plan = plan,
         bar = (plan.fadeEndSeconds - plan.startSeconds) / spec.bars,
+        outgoingBpm = outgoingBpm?.times(warp?.speed ?: 1.0),
+        warp = warp,
     )
 }
 
-/** Both players read on the whole songs' clocks. A loop starts with a fresh stretcher. */
+/** How the parts of the two songs change over, or null when the transition's own curves decide. */
+internal fun layerRecipe(
+    spec: MixingTransitionSpec,
+    timing: Timing,
+    keysClash: Boolean,
+) = when {
+    !spec.isLayered -> null
+    timing.plan == null -> LayerRecipe.UNMATCHED
+    keysClash -> LayerRecipe.CLASHING
+    else -> LayerRecipe.MATCHED
+}
+
+/** Both players read on the whole songs' clocks. A loop starts with a fresh stretcher and keeps the [layers] of the one before. */
 internal class Blend(
     private val timing: Timing,
     private val rate: Int,
     outgoingEnd: Long,
+    private val outgoing: (Long, Int) -> FloatArray,
     private val incoming: (Long, Int) -> FloatArray,
+    private val recipe: LayerRecipe? = null,
+    private var layers: Layers? = null,
 ) {
+    /** Both songs from [from], each with its parts already faded. */
+    class Layers(
+        val from: Long,
+        val outgoing: FloatArray,
+        val incoming: FloatArray,
+    )
+
     val start = (timing.fadeStart * rate).roundToLong()
+    val spliceStart = (timing.spliceStart * rate).roundToLong()
     val fadeEnd = (timing.fadeEnd * rate).roundToLong()
 
     // Both players leave the last fraction of a second to natural EOF instead of scheduling an early cut.
@@ -190,15 +226,92 @@ internal class Blend(
     val nextStartMs = (incomingFrame(end) * 1000.0 / rate).roundToLong()
     val resumeFrame = (nextStartMs * rate / 1000.0).roundToLong()
     private val stretch = timing.plan?.let { TimeStretch(rate, start, ::incomingFrame, incoming) }
+    private var outgoingStretch: TimeStretch? = null
 
     fun incomingFrame(frame: Long): Long = timing.incomingFrame(frame - start, rate)
 
-    fun levelMatch(
-        outgoing: (Long, Int) -> FloatArray,
-        isCancelled: () -> Boolean,
-    ) = levelMatch(outgoing, { frame, count -> incoming(incomingFrame(frame), count) }, start, minOf(fadeEnd, end), isCancelled)
+    private fun outgoingFrame(frame: Long): Long = (timing.outgoingSeconds(frame.toDouble() / rate) * rate).roundToLong()
+
+    fun automation(spec: MixingTransitionSpec) = if (recipe == null) spec.automation() else MixAutomation.layered
+
+    fun levelMatch(isCancelled: () -> Boolean) =
+        levelMatch(
+            { frame, count -> outgoing(outgoingFrame(frame), count) },
+            { frame, count -> incoming(incomingFrame(frame), count) },
+            start,
+            minOf(fadeEnd, end),
+            isCancelled,
+        )
+
+    /** Separates the parts of both songs once, before the first read. The outgoing song has to be read in order from its warp on. */
+    fun prepare(isCancelled: () -> Boolean): Layers? {
+        layers?.let { return it }
+        val recipe = recipe ?: return null
+        val count = (end - spliceStart).toInt()
+        val length = (fadeEnd - start).toDouble()
+        val beat = timing.bar / BEATS_PER_BAR / (timing.fadeEnd - timing.fadeStart)
+
+        fun time(frame: Long) = (spliceStart + frame - start) / length
+        val a = stretchedOutgoing(spliceStart, count)
+        applyLayers(a, rate, isCancelled) { recipe.outgoing(time(it), beat) }
+        val b = stretchedIncoming(spliceStart, count)
+        applyLayers(b, rate, isCancelled) { recipe.incoming(time(it), beat) }
+        return Layers(spliceStart, a, b).also { layers = it }
+    }
+
+    fun readOutgoing(
+        frame: Long,
+        count: Int,
+    ): FloatArray {
+        val layers = layers ?: return stretchedOutgoing(frame, count)
+        // Every part of it has faded out by then.
+        return layered(layers.outgoing, layers.from, frame, count, before = ::stretchedOutgoing) { _, size -> FloatArray(size * 2) }
+    }
 
     fun readIncoming(
+        frame: Long,
+        count: Int,
+    ): FloatArray {
+        val layers = layers ?: return stretchedIncoming(frame, count)
+        return layered(layers.incoming, layers.from, frame, count, before = ::stretchedIncoming, after = ::stretchedIncoming)
+    }
+
+    private fun layered(
+        audio: FloatArray,
+        from: Long,
+        frame: Long,
+        count: Int,
+        before: (Long, Int) -> FloatArray,
+        after: (Long, Int) -> FloatArray,
+    ): FloatArray {
+        val to = from + audio.size / 2
+        val head = (from - frame).coerceIn(0L, count.toLong()).toInt()
+        val tail = (frame + count - to).coerceIn(0L, count.toLong()).toInt()
+        val samples = FloatArray(count * 2)
+        if (head > 0) before(frame, head).copyInto(samples)
+        if (head + tail < count) {
+            val at = ((frame + head - from) * 2).toInt()
+            audio.copyInto(samples, head * 2, at, at + (count - head - tail) * 2)
+        }
+        if (tail > 0) after(frame + count - tail, tail).copyInto(samples, (count - tail) * 2)
+        return samples
+    }
+
+    private fun stretchedOutgoing(
+        frame: Long,
+        count: Int,
+    ): FloatArray {
+        val exact = if (timing.warp == null) count else (spliceStart - frame).coerceIn(0L, count.toLong()).toInt()
+        if (exact == count) return outgoing(frame, count)
+        val samples = FloatArray(count * 2)
+        if (exact > 0) outgoing(frame, exact).copyInto(samples)
+        // The preview can start after the warp did.
+        val stretch = outgoingStretch ?: TimeStretch(rate, frame + exact, ::outgoingFrame, outgoing).also { outgoingStretch = it }
+        stretch.read(samples, exact, count - exact)
+        return samples
+    }
+
+    private fun stretchedIncoming(
         frame: Long,
         count: Int,
     ): FloatArray {
@@ -270,7 +383,7 @@ internal fun planBeatMatched(
 
     fun plan(
         first: DoubleArray,
-        stretch: Double = MAX_BEATMATCH_STRETCH,
+        stretch: Double = MAX_LOCAL_STRETCH,
     ) = runCatching {
         MixPlan(
             first = BeatGrid(first),
@@ -302,10 +415,14 @@ internal fun planBeatMatched(
         }
         return beats
     }
-    return listOf(MAX_BEATMATCH_STRETCH, MAX_SLOWING_STRETCH).firstNotNullOfOrNull { stretch ->
+    return listOf(MAX_LOCAL_STRETCH, MAX_SLOWING_STRETCH).firstNotNullOfOrNull { stretch ->
         eased(stretch - EASED_MARGIN)?.let { plan(it, stretch) }
     }
 }
+
+// Played beats are never even: at 120 BPM one that is 20 ms off already changes the speed by 4%. Leave room for that on top of
+// what the tempos need.
+private const val MAX_LOCAL_STRETCH = 0.12
 
 // The curve between two beats can overshoot their average speed a little.
 private const val EASED_MARGIN = 0.005

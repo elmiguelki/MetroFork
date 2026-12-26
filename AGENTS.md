@@ -71,6 +71,7 @@ Explain this policy and ask for a maintainer decision before coding a rejected f
 | --- | --- |
 | `androidApp` | Android UI, lifecycle and playback integration. |
 | `desktopApp` | Desktop UI and application integration. Kotlin is in `src/jvmMain/kotlin/`; resources belong in `src/desktopMain/resources/`. |
+| `wearApp` | Wear OS app. The phone side of its link is in `androidApp`, the messages are in `shared`. See [wear-os.md](docs/wear-os.md). |
 | `iosApp` | Swift/Xcode host. Shared iOS Kotlin is in `shared/src/iosMain/`. |
 | `shared` | Reusable logic and UI in `commonMain`, JVM HTTP/SABR in `jvmSharedMain`, desktop FFmpeg in `desktopMain`. |
 | `listenTogetherProto` | JVM protobuf generation. Models and codecs live in `shared`. |

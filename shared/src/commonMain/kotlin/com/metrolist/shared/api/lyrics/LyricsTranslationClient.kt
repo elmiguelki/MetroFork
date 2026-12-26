@@ -8,6 +8,12 @@ package com.metrolist.shared.api.lyrics
 import com.metrolist.shared.api.lyrics.romanizer.LyricsRomanizer
 import com.metrolist.shared.network.ExpectedHttpFailureStatusCodes
 import com.metrolist.shared.network.createHttpClient
+import com.metrolist.shared.playback.DJ_COMMENTARY_SYSTEM_PROMPT
+import com.metrolist.shared.playback.DJ_REQUEST_SYSTEM_PROMPT
+import com.metrolist.shared.playback.DjIntroduction
+import com.metrolist.shared.playback.cleanDjCommentary
+import com.metrolist.shared.playback.commentaryPrompt
+import com.metrolist.shared.playback.djRequestPrompt
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.state.GlobalYouTube
 import com.metrolist.shared.utils.systemCountryCode
@@ -90,6 +96,45 @@ class LyricsTranslationClient(
             maxTokens = 128,
             onModelSelected = { verifiedModel = it },
         ).map { verifiedModel }
+    }
+
+    /** Writes what the DJ says about [introduction] with the selected AI service. */
+    suspend fun writeDjCommentary(
+        introduction: DjIntroduction,
+        language: String,
+    ): Result<String> =
+        runCatchingCancellable {
+            val content = askDjModel(DJ_COMMENTARY_SYSTEM_PROMPT, introduction.commentaryPrompt(language), "dj_commentary")
+            parseJsonLinePayload(content, 1)?.single()?.let(::cleanDjCommentary)
+                ?: throw LyricsTranslationException(LyricsTranslationFailure.INVALID_RESPONSE, "AI response did not contain a line to say")
+        }
+
+    /** Picks songs for a listener's [request] with the selected AI service, each as "Artist - Title". */
+    suspend fun pickDjSongs(request: String): Result<List<String>> =
+        runCatchingCancellable {
+            val content = askDjModel(DJ_REQUEST_SYSTEM_PROMPT, djRequestPrompt(request), "dj_songs")
+            (parseJsonObjectPayload(content)?.get("lines") as? JsonArray)?.let(::parseStringLines)
+                ?: throw LyricsTranslationException(LyricsTranslationFailure.INVALID_RESPONSE, "AI response did not contain songs")
+        }
+
+    private suspend fun askDjModel(
+        systemPrompt: String,
+        userPrompt: String,
+        schemaName: String,
+    ): String {
+        val (provider, apiKey, baseUrl) = Settings.shared.lyricsAiConnection()
+        return requestStructuredAi(
+            provider = provider,
+            apiKey = apiKey,
+            baseUrl = baseUrl,
+            model = Settings.shared.lyricsAiModel.ifBlank { AiProviderPresets.find(provider)?.defaultModel.orEmpty() },
+            systemPrompt = systemPrompt,
+            userPrompt = userPrompt,
+            schemaName = schemaName,
+            schema = lyricsLinesSchema(),
+            maxTokens = 2048,
+            temperature = 0.8,
+        ).getOrThrow()
     }
 
     private suspend fun validateAiCredentials(

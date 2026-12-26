@@ -719,7 +719,9 @@ fun LibraryScreen(
                     },
                     onShuffle = {
                         if (item.isLocal) {
-                            withSongs(item) { playerConnection?.shuffleQueue(it, queueTitle = item.title, finite = true) }
+                            withSongs(item) {
+                                playerConnection?.shuffleQueue(it, queueTitle = item.title, finite = true, mixingOrigin = item.id)
+                            }
                         } else {
                             playerConnection?.playPlaylist(item.id, item.title, shuffle = true)
                         }

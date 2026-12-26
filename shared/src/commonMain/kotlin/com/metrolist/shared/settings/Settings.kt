@@ -543,6 +543,25 @@ class Settings(
     var pendingContinuePlayback by preference(PendingContinuePlaybackKey, false)
     var persistentShuffleAcrossQueues by preference(false)
     var useLegacyShuffle by preference(UseLegacyShuffleKey, true)
+    var fewerShuffleRepeats by preference(true)
+    var smartShuffleAvailable by preference(true)
+    var djMixesSongs by preference(true)
+    var djSpeaks by preference(false)
+    var djUsesAi by preference(false)
+    var rejectedSmartSuggestionsJson by preference("[]")
+
+    fun rejectedSmartSuggestions(): List<String> =
+        runCatching { Json.decodeFromString<List<String>>(rejectedSmartSuggestionsJson) }.getOrDefault(emptyList())
+
+    fun setSmartSuggestionsRejected(
+        songIds: Set<String>,
+        rejected: Boolean,
+    ) {
+        if (songIds.isEmpty()) return
+        val others = rejectedSmartSuggestions().filterNot { it in songIds }
+        rejectedSmartSuggestionsJson = Json.encodeToString((if (rejected) others + songIds else others).takeLast(500))
+    }
+
     var rememberShuffleAndRepeat by preference(true)
     var shuffleEnabled by preference(false)
     var androidAutoTargetPlaylist by preference(AndroidAutoTargetPlaylistKey, "")
@@ -752,6 +771,10 @@ class Settings(
                         AiProviderPresets.find(lyricsAiProvider)?.keyless == true
                 }
             }
+
+    /** The selected translation service is an AI model that can also write other text. */
+    val hasAiCredentials: Boolean
+        get() = hasLyricsAiCredentials && AiProviderPresets.find(lyricsAiProvider)?.isAi == true
 
     /** Hidden translations look like a broken switch, so turning translation on also shows them. */
     fun turnOnLyricsTranslation() {

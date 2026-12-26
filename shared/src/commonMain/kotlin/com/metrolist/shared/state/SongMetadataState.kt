@@ -17,6 +17,7 @@ import com.metrolist.shared.db.visiblePlayCounts
 import com.metrolist.shared.model.ArtistTiny
 import com.metrolist.shared.model.PlaylistSongSort
 import com.metrolist.shared.model.SongItem
+import com.metrolist.shared.playback.ListeningRecency
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CoroutineScope
@@ -128,6 +129,7 @@ object SongMetadataState {
         collectionJob =
             // Desktop's application scope runs on Main; building these maps for a large library must not.
             scope.launch(Dispatchers.Default) {
+                launch { lastUsed.collect { ListeningRecency.publish(it.orEmpty()) } }
                 database
                     .dao()
                     .songMetadataValues()
