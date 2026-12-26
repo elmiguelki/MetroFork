@@ -3187,6 +3187,14 @@
     <string name="dj_theme_artist">More from %1$s</string>
     <!-- Translators: What the DJ is playing: songs from one decade. %1$s is its first year, such as 1980. -->
     <string name="dj_theme_decade">From the %1$ss</string>
+    <!-- Translators: What the DJ is playing: songs the listener asked for. %1$s is what they typed or said, such as jazz for dinner. -->
+    <string name="dj_theme_request">You asked for “%1$s”</string>
+    <!-- Translators: Button that lets the listener tell the DJ what to play. Also the title of its dialog. -->
+    <string name="dj_ask">Ask the DJ</string>
+    <!-- Translators: Label of the text field in which the listener tells the DJ what to play. -->
+    <string name="dj_ask_hint">An artist, a song, a genre or a mood</string>
+    <!-- Translators: Message when the DJ has nothing that fits what the listener asked for. -->
+    <string name="dj_request_failed">The DJ found nothing for that. Try other words</string>
     <!-- Translators: Setting that beat-matches and blends the songs of a DJ session. -->
     <string name="dj_mix">Mix in DJ sessions</string>
     <!-- Translators: Supporting text beneath the setting that blends the songs of a DJ session. -->
@@ -3195,11 +3203,11 @@
     <string name="dj_voice">DJ voice</string>
     <!-- Translators: Supporting text beneath the DJ voice setting. -->
     <string name="dj_voice_desc">Hear what comes next, read by your phone's text-to-speech voice</string>
-    <!-- Translators: Setting that lets an AI model write what the DJ says. -->
-    <string name="dj_ai">AI commentary</string>
-    <!-- Translators: Supporting text beneath the AI commentary setting. "AI lyrics translation" is the section in the lyrics settings. -->
-    <string name="dj_ai_desc">Uses the service from AI lyrics translation, which receives the titles and artists of the songs</string>
-    <!-- Translators: Supporting text beneath the AI commentary setting while no AI model is set up. "AI lyrics translation" is the section in the lyrics settings. -->
+    <!-- Translators: Setting that lets an AI model write what the DJ says and pick songs for what the listener asks for. -->
+    <string name="dj_ai">AI for the DJ</string>
+    <!-- Translators: Supporting text beneath the setting that lets the DJ use AI. "AI lyrics translation" is the section in the lyrics settings. -->
+    <string name="dj_ai_desc">Picks songs for your requests and writes what the DJ says. The service from AI lyrics translation receives your requests and the titles and artists of the songs</string>
+    <!-- Translators: Supporting text beneath the setting that lets the DJ use AI while no AI model is set up. "AI lyrics translation" is the section in the lyrics settings. -->
     <string name="dj_ai_setup_needed">Set up an AI model in AI lyrics translation first</string>
     <!-- Translators: Message when the phone has no text-to-speech voice for the DJ. %1$s is a language. -->
     <string name="dj_no_voice">The DJ has no voice for %1$s. Add one in your phone's text-to-speech settings</string>
@@ -3219,6 +3227,8 @@
     <string name="dj_say_artist">A few songs by %2$s now. We start with %1$s.</string>
     <!-- Translators: Read aloud, not shown. The DJ presents songs from one decade. %1$s is the title of the first song, %2$s its artist, %3$s the first year of the decade, such as 1980. -->
     <string name="dj_say_decade">Back to the %3$ss, with %1$s, by %2$s.</string>
+    <!-- Translators: Read aloud, not shown. The DJ presents songs the listener asked for. %1$s is the title of the first song, %2$s its artist. -->
+    <string name="dj_say_request">As you asked, this is %1$s, by %2$s.</string>
     <!-- Translators: Heading for the setting that makes shuffle avoid recently played songs. -->
     <string name="fewer_shuffle_repeats">Fewer repeats</string>
     <!-- Translators: Supporting text beneath the fewer repeats option in the settings. Turning it off makes shuffle fully random. -->
@@ -6348,6 +6358,8 @@
     <string name="wear_phone_unavailable">Phone not in reach</string>
     <!-- Translators: Empty state on the watch before the first sync. -->
     <string name="wear_library_hint">Keep the phone with Metrolist nearby to bring your library to this watch.</string>
+    <!-- Translators: Supporting text on the watch beneath the DJ, which plays on the paired phone. -->
+    <string name="wear_on_phone">On your phone</string>
     <!-- Translators: Action on the watch that opens the controls for music playing on the phone. -->
     <string name="wear_control_phone">Control phone</string>
     <!-- Translators: Action on the watch that continues the song and queue on the phone. -->

@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -65,11 +66,15 @@ internal class AndroidDjVoice(
 
     private fun find(utteranceId: String?): Speech? = speech?.takeIf { it.id == utteranceId }
 
-    /** Returns when the text has been read. Cancelling stops the voice. */
+    /**
+     * Returns when the text has been read. Cancelling stops the voice. [choice] 0 is the engine's own voice for [locale],
+     * and higher numbers are other installed voices for its language.
+     */
     suspend fun say(
         text: String,
         locale: Locale,
         volume: Float,
+        choice: Int,
         onStart: () -> Unit,
     ): Result {
         if (withTimeoutOrNull(ENGINE_START_TIMEOUT_MS) { ready.await() } != true) return Result.NO_VOICE
@@ -79,6 +84,7 @@ internal class AndroidDjVoice(
             val queued =
                 withContext(Dispatchers.IO) {
                     if (engine.setLanguage(locale) < TextToSpeech.LANG_AVAILABLE) return@withContext null
+                    if (choice > 0) engine.voice = otherVoices(locale).getOrNull(choice - 1) ?: return@withContext null
                     engine.setAudioAttributes(
                         AudioAttributes
                             .Builder()
@@ -97,6 +103,16 @@ internal class AndroidDjVoice(
         } finally {
             if (!current.finished.isCompleted) engine.stop()
         }
+    }
+
+    private fun otherVoices(locale: Locale): List<Voice> {
+        val own = engine.voice?.name
+        return engine.voices
+            .orEmpty()
+            .filter {
+                it.locale.language == locale.language && it.name != own &&
+                    TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features
+            }.sortedWith(compareBy({ it.isNetworkConnectionRequired }, { it.locale.country != locale.country }, Voice::getName))
     }
 
     fun shutdown() = engine.shutdown()

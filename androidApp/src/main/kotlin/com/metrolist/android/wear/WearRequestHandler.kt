@@ -7,10 +7,13 @@ import com.metrolist.android.playback.PlayerConnection
 import com.metrolist.android.playback.forAudioDownload
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.db.entities.toSongItem
+import com.metrolist.shared.playback.djBlock
 import com.metrolist.shared.playback.playbackAudioQuality
 import com.metrolist.shared.state.GlobalYouTubeRepository
 import com.metrolist.shared.state.SongLikeState
 import com.metrolist.shared.wear.WearConnection
+import com.metrolist.shared.wear.WearDjState
+import com.metrolist.shared.wear.WearDjStatus
 import com.metrolist.shared.wear.WearProtocol
 import com.metrolist.shared.wear.WearRemoteCommand
 import com.metrolist.shared.wear.WearRemoteState
@@ -24,6 +27,7 @@ import com.metrolist.shared.youtube.extraction.models.toContentHints
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -45,6 +49,9 @@ internal class WearRequestHandler(
 ) {
     val library = WearLibrarySource(database)
     private val edits = WearEditApplier(context, database)
+
+    @Volatile
+    private var djStatus = WearDjStatus.READY
 
     suspend fun handle(
         operation: String,
@@ -117,6 +124,7 @@ internal class WearRequestHandler(
     }
 
     private suspend fun control(connection: WearConnection) {
+        if (djStatus != WearDjStatus.WORKING) djStatus = WearDjStatus.READY
         withContext(Dispatchers.Main) { playerConnection.awaitConnected() }
         coroutineScope {
             val updates =
@@ -143,6 +151,7 @@ internal class WearRequestHandler(
     private fun remoteState(): WearRemoteState {
         val audio = context.getSystemService(AudioManager::class.java)
         val song = playerConnection.currentSong.value
+        val djBlock = song?.djBlock
         return WearRemoteState(
             song = song?.toWearSong(),
             isPlaying = playerConnection.isPlaying.value,
@@ -153,7 +162,27 @@ internal class WearRequestHandler(
             repeatMode = playerConnection.repeatMode.value,
             isLiked = song != null && SongLikeState.isLiked(song.id),
             volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC),
+            dj = WearDjState(djBlock?.theme?.name, djBlock?.label, djStatus),
         )
+    }
+
+    /** Runs outside the channel, so the DJ starts even when the watch turns its screen off. */
+    private fun runDj(
+        failure: WearDjStatus,
+        action: suspend () -> Boolean,
+    ) {
+        if (djStatus == WearDjStatus.WORKING) return
+        djStatus = WearDjStatus.WORKING
+        applicationScope.launch(Dispatchers.Main) {
+            var result = failure
+            try {
+                if (action()) result = WearDjStatus.READY
+            } catch (error: TimeoutCancellationException) {
+                Timber.tag(TAG).w(error, "The player did not start for the watch")
+            } finally {
+                djStatus = result
+            }
+        }
     }
 
     private fun run(command: WearRemoteCommand) {
@@ -186,6 +215,18 @@ internal class WearRequestHandler(
                 val audio = context.getSystemService(AudioManager::class.java)
                 val level = (command.volume.coerceIn(0f, 1f) * audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)).roundToInt()
                 audio.setStreamVolume(AudioManager.STREAM_MUSIC, level, 0)
+            }
+
+            WearRemoteCommand.StartDj -> {
+                runDj(WearDjStatus.NOT_READY) { playerConnection.startDj() }
+            }
+
+            WearRemoteCommand.ChangeDjTheme -> {
+                playerConnection.changeDjTheme()
+            }
+
+            is WearRemoteCommand.AskDj -> {
+                runDj(WearDjStatus.NOTHING_FOUND) { playerConnection.askDj(command.request) }
             }
 
             is WearRemoteCommand.PlayQueue -> {

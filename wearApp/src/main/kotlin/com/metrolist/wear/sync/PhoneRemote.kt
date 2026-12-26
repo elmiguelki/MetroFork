@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import timber.log.Timber
 import java.io.IOException
@@ -22,6 +24,9 @@ class PhoneRemote(
     private val link: PhoneLink,
 ) {
     private val commands = Channel<WearRemoteCommand>(Channel.BUFFERED)
+
+    /** Two screens overlap while one replaces the other. */
+    private val observing = Mutex()
     private val mutableState = MutableStateFlow<WearRemoteState?>(null)
 
     /** Null until the phone answers. */
@@ -33,25 +38,27 @@ class PhoneRemote(
     }
 
     /** Stays connected until cancelled. */
-    suspend fun observe() {
-        while (commands.tryReceive().isSuccess) Unit
-        try {
-            while (true) {
-                try {
-                    connect()
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: IOException) {
-                    Timber.d(error, "Phone remote disconnected")
-                    isUnavailable.value = true
+    suspend fun observe() =
+        observing.withLock {
+            try {
+                while (true) {
+                    try {
+                        connect()
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: IOException) {
+                        Timber.d(error, "Phone remote disconnected")
+                        isUnavailable.value = true
+                    }
+                    delay(RECONNECT_MS)
                 }
-                delay(RECONNECT_MS)
+            } finally {
+                mutableState.value = null
+                isUnavailable.value = false
+                // Not at the start: the watch's text input delivers its answer before the screen connects again.
+                while (commands.tryReceive().isSuccess) Unit
             }
-        } finally {
-            mutableState.value = null
-            isUnavailable.value = false
         }
-    }
 
     private suspend fun connect() =
         link.open(WearProtocol.OP_REMOTE).useCancellable { connection ->

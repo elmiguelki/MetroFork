@@ -28,6 +28,10 @@ An edit shows at once and stays queued in `LibraryStore` until the phone reports
 
 Kept playlists live in `files/downloads`; `OfflineStore` deletes files that no kept playlist contains any more. Other played songs stay in a 200 MB cache.
 
+## DJ
+
+The watch's DJ screen controls the [DJ](dj.md) on the phone over the remote channel. Requests are typed or spoken with the watch's own text input. The phone finds the songs outside the channel, so it finishes even if the watch turns its screen off, and reports progress and failures in `WearRemoteState.dj`. While a session plays, the remote control shows the DJ's buttons in place of shuffle and repeat.
+
 ## Smart shuffle
 
 The remote control's shuffle button runs the phone's own [smart shuffle](shuffle.md#smart-shuffle). For its own queue the watch uses the same `SmartShuffleRecommender` and the same places for the suggestions. `SmartShuffle` appends them to the player's timeline and sets a shuffle order that puts one after every third song. Radio queues, queues of 15 songs or fewer and a watch without a connection only have plain shuffle. Turning shuffle off or starting another queue removes the suggestions.

@@ -21,6 +21,9 @@ private const val MINIMUM_BLOCK_SONGS = 3
 /** More candidates than places, so the songs that blend well can be picked from them. */
 private const val CANDIDATES_PER_BLOCK = 8
 private const val SEED_ATTEMPTS = 3
+
+/** A request keeps playing for a while before the DJ goes back to its own themes. */
+private const val BLOCKS_PER_REQUEST = 3
 private const val YEARS_PER_DECADE = 10
 private const val SKIPPED_ARTIST_WEIGHT = 0.3
 private const val REJECTED_THEME_WEIGHT = 0.4
@@ -34,9 +37,15 @@ enum class DjTheme(
     MOOD(2.0),
     ARTIST(1.0),
     DECADE(1.0),
+
+    /** Only plays when the listener asks for something. */
+    REQUEST(0.0),
 }
 
-/** What a run of songs has in common. [label] is the artist, the first year of the decade or YouTube Music's name for the mood. */
+/**
+ * What a run of songs has in common. [label] is the artist, the first year of the decade, YouTube Music's
+ * name for the mood or what the listener asked for.
+ */
 data class DjBlockInfo(
     val theme: DjTheme,
     val label: String? = null,
@@ -54,6 +63,7 @@ val SongItem.djBlock: DjBlockInfo?
 class DjBlock internal constructor(
     val info: DjBlockInfo,
     internal val candidates: List<SongItem>,
+    internal val lead: SongItem? = null,
 )
 
 /** What the DJ knows about the listener, best match first. */
@@ -88,18 +98,40 @@ class DjPlanner(
     private val usedLabels = mutableSetOf<String>()
     private val themeWeights = DjTheme.entries.associateWithTo(mutableMapOf(), DjTheme::weight)
     private var lastTheme: DjTheme? = null
+    private var request: DjRequest? = null
+    private var requestBlocksLeft = 0
 
     fun onSkipped(song: SongItem) {
         song.artistName?.let { skippedArtists[it] = (skippedArtists[it] ?: 0) + 1 }
     }
 
     fun onThemeRejected(theme: DjTheme) {
+        if (theme == DjTheme.REQUEST) request = null
         themeWeights[theme] = themeWeights.getValue(theme) * REJECTED_THEME_WEIGHT
     }
+
+    /** The first block for [newRequest], or null when none of its songs may play. Songs that already played can come back. */
+    fun request(newRequest: DjRequest): DjBlock? {
+        val lead = newRequest.lead?.takeIf { it.isPlayable() }
+        val songs = newRequest.songs.filter { it.isPlayable() && it.id != lead?.id }.distinctBy(SongItem::versionKey)
+        if (lead == null && songs.isEmpty()) return null
+        request = newRequest
+        requestBlocksLeft = BLOCKS_PER_REQUEST - 1
+        return DjBlock(newRequest.info(), songs.weightedOrder { it.weight() }.take(CANDIDATES_PER_BLOCK), lead)
+    }
+
+    private fun continueRequest(): DjBlock? {
+        val current = request?.takeIf { requestBlocksLeft > 0 } ?: return null
+        requestBlocksLeft--
+        return block(DjTheme.REQUEST, current.songs, current.text, oneSongPerArtist = false)
+    }
+
+    private fun DjRequest.info() = DjBlockInfo(DjTheme.REQUEST, text)
 
     /** The next block after the songs in [queue], or null when nothing is left or reachable. A session opens with familiar songs. */
     suspend fun next(queue: List<SongItem>): DjBlock? {
         queue.forEach(::markOffered)
+        continueRequest()?.let { return it }
         plan()?.let { return it }
         // Everything has played, so start over with the songs that are not in the queue.
         offeredIds.clear()
@@ -112,7 +144,7 @@ class DjPlanner(
     private suspend fun plan(): DjBlock? {
         val themes =
             DjTheme.entries
-                .filter { it != lastTheme }
+                .filter { it != lastTheme && it != DjTheme.REQUEST }
                 .weightedOrder { themeWeights.getValue(it) }
                 .sortedByDescending { lastTheme == null && it == DjTheme.FAVORITES }
         for (theme in themes + listOfNotNull(lastTheme)) {
@@ -138,11 +170,12 @@ class DjPlanner(
         queue: List<SongItem>,
     ): List<SongItem> {
         val queuedIds = queue.mapTo(mutableSetOf(), SongItem::id)
-        val songs = listOfNotNull(previous) + block.candidates.filter { it.id !in queuedIds }
-        val order = smartMixOrder(songs, library.tempos(songs.map(SongItem::id)))
+        val lead = block.lead?.takeIf { it.id !in queuedIds }
+        val anchor = lead ?: previous
+        val songs = listOfNotNull(anchor) + block.candidates.filter { it.id !in queuedIds }
+        val order = smartMixOrder(songs, library.tempos(songs.map(SongItem::id))).filter { anchor == null || it != 0 }
         val picked =
-            order
-                .filter { previous == null || it != 0 }
+            (if (lead == null) order else listOf(0) + order)
                 .take(SONGS_PER_BLOCK)
                 .map { songs[it].copy(queueSourceTitle = block.info.toQueueSource(), queuePlaylistId = null) }
         picked.forEach(::markOffered)
@@ -157,6 +190,7 @@ class DjPlanner(
             DjTheme.MOOD -> mood()
             DjTheme.ARTIST -> artist()
             DjTheme.DECADE -> decade()
+            DjTheme.REQUEST -> null
         }
 
     private suspend fun discovery(): DjBlock? {
@@ -234,8 +268,9 @@ class DjPlanner(
         offeredVersions += song.versionKey()
     }
 
-    private fun SongItem.isOffer() =
-        id !in offeredIds && versionKey() !in offeredVersions && !isUnavailable && !isPodcast && !isNonMusicalVideo && isAllowed(this)
+    private fun SongItem.isOffer() = id !in offeredIds && versionKey() !in offeredVersions && isPlayable()
+
+    private fun SongItem.isPlayable() = !isUnavailable && !isPodcast && !isNonMusicalVideo && isAllowed(this)
 
     private fun SongItem.weight(): Double =
         // A song that just played keeps a small chance, so a short library still fills a block.

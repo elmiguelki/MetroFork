@@ -343,16 +343,14 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                     description = stringResource(Res.string.dj_voice_desc),
                     checked = settings.djSpeaks,
                 ) { settings.djSpeaks = it }
-                if (settings.djSpeaks) {
-                    val hasAi = settings.hasAiCredentials
-                    switch(
-                        id = "djAi",
-                        title = stringResource(Res.string.dj_ai),
-                        description = stringResource(if (hasAi) Res.string.dj_ai_desc else Res.string.dj_ai_setup_needed),
-                        checked = settings.djUsesAi && hasAi,
-                        enabled = hasAi,
-                    ) { settings.djUsesAi = it }
-                }
+                val hasAi = settings.hasAiCredentials
+                switch(
+                    id = "djAi",
+                    title = stringResource(Res.string.dj_ai),
+                    description = stringResource(if (hasAi) Res.string.dj_ai_desc else Res.string.dj_ai_setup_needed),
+                    checked = settings.djUsesAi && hasAi,
+                    enabled = hasAi,
+                ) { settings.djUsesAi = it }
             }
             switch(
                 id = "legacyShuffle",

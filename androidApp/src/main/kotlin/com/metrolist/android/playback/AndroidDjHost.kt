@@ -24,10 +24,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.util.Locale
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /** Lets the song be heard, and a blend finish, before the voice comes in. */
 private const val SPEECH_DELAY_MS = 1_500L
 private const val COMMENTARY_WAIT_MS = 12_000L
+private val VOICE_RECOVERY_LIMIT = 6.seconds
 private const val PAUSE_GRACE_MS = 700L
 private const val MUSIC_GAIN_UNDER_SPEECH = 0.3f
 private const val FADE_STEPS = 12
@@ -50,6 +53,7 @@ internal class AndroidDjHost(
 
     private val pending = mutableListOf<Pending>()
     private var voice: AndroidDjVoice? = null
+    private var voiceChoice = 0
     private var fade: Job? = null
     private var musicGain = 1f
     private var warnedAboutVoice = false
@@ -127,12 +131,9 @@ internal class AndroidDjHost(
         val speaking =
             launch {
                 try {
-                    val result =
-                        startedVoice().say(text, locale, player.localVolume.value) {
-                            fadeMusicTo(MUSIC_GAIN_UNDER_SPEECH)
-                        }
+                    val result = say(text, locale)
                     Timber.tag(TAG).d("Introduction in %s: %s", locale.toLanguageTag(), result)
-                    if (result == AndroidDjVoice.Result.NO_VOICE && !warnedAboutVoice) {
+                    if (result != AndroidDjVoice.Result.SPOKEN && !warnedAboutVoice) {
                         warnedAboutVoice = true
                         PlaybackSnackbarEvents.emit(context.getString(R.string.dj_no_voice, locale.displayLanguage))
                     }
@@ -153,6 +154,27 @@ internal class AndroidDjHost(
         pauseWatch.cancel()
     }
 
+    /** Android can stop the engine at any time, and an installed voice can turn out to be broken. */
+    private suspend fun say(
+        text: String,
+        locale: Locale,
+    ): AndroidDjVoice.Result {
+        val start = TimeSource.Monotonic.markNow()
+        var result = AndroidDjVoice.Result.NO_VOICE
+        for (choice in listOf(voiceChoice, voiceChoice, voiceChoice + 1, voiceChoice + 2)) {
+            var hasStarted = false
+            result =
+                startedVoice().say(text, locale, player.localVolume.value, choice) {
+                    hasStarted = true
+                    fadeMusicTo(MUSIC_GAIN_UNDER_SPEECH)
+                }
+            if (hasStarted) voiceChoice = choice
+            if (hasStarted || start.elapsedNow() > VOICE_RECOVERY_LIMIT) break
+            release()
+        }
+        return result
+    }
+
     private fun localWords(introduction: DjIntroduction): String {
         val first = introduction.songs.first()
         val label = introduction.block.label.orEmpty()
@@ -166,6 +188,7 @@ internal class AndroidDjHost(
                 DjTheme.MOOD -> context.getString(R.string.dj_say_mood, title, artist, label)
                 DjTheme.ARTIST -> context.getString(R.string.dj_say_artist, title, label)
                 DjTheme.DECADE -> context.getString(R.string.dj_say_decade, title, artist, label)
+                DjTheme.REQUEST -> context.getString(R.string.dj_say_request, title, artist)
             }
         return if (introduction.opensSession) "${context.getString(R.string.dj_say_welcome)} $words" else words
     }

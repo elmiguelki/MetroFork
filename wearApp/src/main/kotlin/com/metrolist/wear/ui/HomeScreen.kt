@@ -21,6 +21,7 @@ import androidx.wear.compose.material3.SwitchButton
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.lazy.transformedHeight
 import com.metrolist.shared.generated.resources.Res
+import com.metrolist.shared.generated.resources.dj
 import com.metrolist.shared.generated.resources.downloads
 import com.metrolist.shared.generated.resources.library
 import com.metrolist.shared.generated.resources.library_empty
@@ -32,6 +33,7 @@ import com.metrolist.shared.generated.resources.search
 import com.metrolist.shared.generated.resources.song_count
 import com.metrolist.shared.generated.resources.wear_control_phone
 import com.metrolist.shared.generated.resources.wear_library_hint
+import com.metrolist.shared.generated.resources.wear_on_phone
 import com.metrolist.shared.generated.resources.wear_phone_unavailable
 import com.metrolist.shared.generated.resources.wear_sync_failed
 import com.metrolist.shared.generated.resources.wear_sync_now
@@ -82,6 +84,15 @@ fun HomeScreen(navigator: Navigator) {
                 Shortcut(MetrolistIcons.Filled.Download, stringResource(Res.string.downloads), navigator::downloads)
                 Shortcut(MetrolistIcons.Filled.Devices, stringResource(Res.string.wear_control_phone), navigator::remote)
             }
+        }
+        item(key = "dj") {
+            ListButton(
+                stringResource(Res.string.dj),
+                spec,
+                navigator::dj,
+                MetrolistIcons.Filled.Album,
+                secondary = stringResource(Res.string.wear_on_phone),
+            )
         }
         item(key = "library-header") { Header(stringResource(Res.string.library), spec) }
         if (view.playlists.isEmpty()) {

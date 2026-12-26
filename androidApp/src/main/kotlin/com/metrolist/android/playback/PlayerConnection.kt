@@ -1692,6 +1692,14 @@ class PlayerConnection(
         return session.start { generation == explicitPlaybackGeneration }
     }
 
+    /** Makes the DJ play what [request] describes. Returns false when nothing fits. */
+    suspend fun askDj(request: String): Boolean {
+        val generation = reserveExplicitPlaybackGeneration()
+        awaitConnected()
+        val session = musicService?.djSession ?: return false
+        return session.ask(request) { generation == explicitPlaybackGeneration }
+    }
+
     override fun changeDjTheme() {
         if (deferUntilConnected { changeDjTheme() }) return
         musicService?.djSession?.changeTheme()

@@ -8,6 +8,8 @@ import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.playback.DjBlock
 import com.metrolist.shared.playback.DjLibrary
 import com.metrolist.shared.playback.DjPlanner
+import com.metrolist.shared.playback.DjRequestFinder
+import com.metrolist.shared.playback.DjTheme
 import com.metrolist.shared.playback.djBlock
 import com.metrolist.shared.settings.BlockedContent
 import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
@@ -30,6 +32,7 @@ internal class AndroidDjSession(
     private val queue: AndroidQueueCoordinator,
     private val library: DjLibrary,
     private val host: AndroidDjHost,
+    private val requests: DjRequestFinder,
     private val analyze: (List<SongItem>) -> Unit,
 ) {
     private var planner = newPlanner()
@@ -52,12 +55,61 @@ internal class AndroidDjSession(
                 opener.next(emptyList())?.let { opener.arrange(it, previous = null, queue = emptyList()) }
             }
         if (songs.isNullOrEmpty()) return false
-        if (!isCurrent() || !queue.playDj(songs)) return true
+        if (isCurrent()) begin(opener, songs)
+        return true
+    }
+
+    /** Plays what the listener asks for, in this session or a new one. Returns false when nothing fits [text]. */
+    suspend fun ask(
+        text: String,
+        isCurrent: () -> Boolean,
+    ): Boolean =
+        queue.withQueueLoading {
+            val request = requests.find(text) ?: return@withQueueLoading false
+            if (!isCurrent()) return@withQueueLoading true
+            if (!canPlan()) {
+                val opener = newPlanner()
+                val songs = opener.request(request)?.let { opener.arrange(it, previous = null, queue = emptyList()) }
+                if (songs.isNullOrEmpty()) return@withQueueLoading false
+                if (isCurrent()) begin(opener, songs)
+                return@withQueueLoading true
+            }
+            useCurrentSession()
+            val block = planner.request(request) ?: return@withQueueLoading false
+            extension?.cancel()
+            switching?.cancel()
+            dropPlanned()
+            val sessionId = queue.queueSessionId
+            val previous = player.currentSong.value
+            val songs = planner.arrange(block, previous, listOfNotNull(previous))
+            if (isCurrent() && sessionId == queue.queueSessionId && songs.isNotEmpty()) switchTo(songs)
+            songs.isNotEmpty()
+        }
+
+    private fun begin(
+        opener: DjPlanner,
+        songs: List<SongItem>,
+    ) {
+        if (!queue.playDj(songs)) return
         reset(opener)
         host.prepare(songs, previous = null, opensSession = true)
         analyze(songs)
         planNext()
-        return true
+    }
+
+    private fun switchTo(songs: List<SongItem>) {
+        val previous = player.currentSong.value
+        switchedFrom = previous
+        host.clear()
+        host.prepare(songs, previous)
+        queue.switchDjSongs(songs)
+        analyze(songs)
+        planNext()
+    }
+
+    private fun dropPlanned() {
+        planned?.cancel()
+        planned = null
     }
 
     fun changeTheme() {
@@ -69,16 +121,14 @@ internal class AndroidDjSession(
             scope.launch {
                 player.currentSong.value
                     ?.djBlock
-                    ?.let { planner.onThemeRejected(it.theme) }
+                    ?.let {
+                        planner.onThemeRejected(it.theme)
+                        // The block planned next belongs to the same request.
+                        if (it.theme == DjTheme.REQUEST) dropPlanned()
+                    }
                 val songs = queue.withQueueLoading { nextSongs(player.currentSong.value, playedSongs()) }
                 if (songs.isEmpty() || sessionId != queue.queueSessionId || !canPlan()) return@launch
-                val previous = player.currentSong.value
-                switchedFrom = previous
-                host.clear()
-                host.prepare(songs, previous)
-                queue.switchDjSongs(songs)
-                analyze(songs)
-                planNext()
+                switchTo(songs)
             }
     }
 
@@ -104,7 +154,7 @@ internal class AndroidDjSession(
                     } else {
                         val skipped = previous?.djBlock != null && positionMs in 1 until SKIP_BEFORE_MS && queue.isDjSession
                         // Changing the theme says nothing about the artist.
-                        if (skipped && previous?.id != switchedFrom?.id) planner.onSkipped(previous)
+                        if (skipped && previous.id != switchedFrom?.id) planner.onSkipped(previous)
                         switchedFrom = null
                         song = current
                         positionMs = 0L
@@ -147,8 +197,7 @@ internal class AndroidDjSession(
 
     private fun reset(newPlanner: DjPlanner) {
         host.clear()
-        planned?.cancel()
-        planned = null
+        dropPlanned()
         extension?.cancel()
         planner = newPlanner
         plannedSessionId = queue.queueSessionId

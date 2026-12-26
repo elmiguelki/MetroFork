@@ -13,9 +13,17 @@ import com.metrolist.shared.state.GlobalYouTubeRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 private val RECENT_TASTE = 180.days
+private val RADIO_TIMEOUT = 8.seconds
+private val RADIO_PAUSE = 1.minutes
 private const val RECENT_LIKES = 100
 private const val KNOWN_SONGS = 500
 
@@ -23,6 +31,10 @@ private const val KNOWN_SONGS = 500
 internal class AndroidDjLibrary(
     private val dao: DatabaseDao,
 ) : DjLibrary {
+    /** While YouTube Music is slow, the DJ uses the themes that need no radio instead of waiting for every one. */
+    @Volatile
+    private var radioRetry: TimeMark? = null
+
     override suspend fun favorites(): List<SongItem> =
         load {
             val since = System.currentTimeMillis() - RECENT_TASTE.inWholeMilliseconds
@@ -38,12 +50,21 @@ internal class AndroidDjLibrary(
         chip: RadioQueueChip?,
     ): RadioQueuePage =
         withContext(Dispatchers.IO) {
+            if (radioRetry?.hasNotPassedNow() == true) throw IOException("Radio did not answer a moment ago")
             val repository = GlobalYouTubeRepository.instance
-            if (chip == null) {
-                repository.startRadioQueue(songId, playlistId = "RDAMVM$songId")
-            } else {
-                repository.startRadioQueue(songId, chip.playlistId, chip.params)
+            val page =
+                withTimeoutOrNull(RADIO_TIMEOUT) {
+                    if (chip == null) {
+                        repository.startRadioQueue(songId, playlistId = "RDAMVM$songId")
+                    } else {
+                        repository.startRadioQueue(songId, chip.playlistId, chip.params)
+                    }
+                }
+            if (page == null) {
+                radioRetry = TimeSource.Monotonic.markNow() + RADIO_PAUSE
+                throw IOException("Radio did not answer in time")
             }
+            page
         }
 
     override suspend fun tempos(songIds: List<String>): Map<String, SongTempo> =

@@ -46,6 +46,8 @@ class Navigator(
 
     fun remote() = open(REMOTE)
 
+    fun dj() = open(DJ)
+
     fun playlist(id: String) = open("$PLAYLIST/${Uri.encode(id)}")
 
     fun songOptions(
@@ -66,6 +68,7 @@ class Navigator(
         const val SEARCH = "search"
         const val DOWNLOADS = "downloads"
         const val REMOTE = "remote"
+        const val DJ = "dj"
         const val PLAYLIST = "playlist"
         const val SONG = "song"
         const val ADD = "add"
@@ -98,6 +101,7 @@ fun WatchUi(openPlayer: MutableStateFlow<Boolean>) {
                 composable(Navigator.SEARCH) { SearchScreen(navigator) }
                 composable(Navigator.DOWNLOADS) { DownloadsScreen(navigator) }
                 composable(Navigator.REMOTE) { RemoteScreen() }
+                composable(Navigator.DJ) { DjScreen(navigator) }
                 composable("${Navigator.PLAYLIST}/{${Navigator.ARG_ID}}") {
                     PlaylistScreen(checkNotNull(it.arguments?.getString(Navigator.ARG_ID)), navigator)
                 }

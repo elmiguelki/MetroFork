@@ -7,7 +7,12 @@
 
 package com.metrolist.android.ui.screens
 
+import android.app.Activity
+import android.content.Intent
+import android.speech.RecognizerIntent
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -64,6 +69,7 @@ import com.metrolist.android.LocalMiniPlayerBottomInset
 import com.metrolist.android.LocalStartupPresentation
 import com.metrolist.android.listentogether.AndroidListenTogetherManager
 import com.metrolist.android.playback.LocalPlayerConnection
+import com.metrolist.android.playback.PlayerConnection
 import com.metrolist.android.ui.component.tabContentTopPadding
 import com.metrolist.android.ui.components.handleItemClick
 import com.metrolist.android.ui.menu.MediaMenuBottomSheet
@@ -72,6 +78,7 @@ import com.metrolist.android.viewmodels.HomeViewModel
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.dj_not_ready
+import com.metrolist.shared.generated.resources.dj_request_failed
 import com.metrolist.shared.generated.resources.home_load_failed
 import com.metrolist.shared.generated.resources.home_offline_empty
 import com.metrolist.shared.generated.resources.no_playable_items
@@ -83,6 +90,7 @@ import com.metrolist.shared.generated.resources.refreshing
 import com.metrolist.shared.generated.resources.shuffle
 import com.metrolist.shared.generated.resources.try_again
 import com.metrolist.shared.generated.resources.unpin_from_speed_dial
+import com.metrolist.shared.generated.resources.voice_search_prompt
 import com.metrolist.shared.model.BrowseItem
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.YTItem
@@ -92,6 +100,7 @@ import com.metrolist.shared.settings.LibraryFilterType
 import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.components.ChipShelf
 import com.metrolist.shared.ui.components.DjHomeCard
+import com.metrolist.shared.ui.components.DjRequestDialog
 import com.metrolist.shared.ui.components.HomeLoadingPlaceholder
 import com.metrolist.shared.ui.components.PlayerMenuAction
 import com.metrolist.shared.ui.components.PopupVisibility
@@ -203,7 +212,10 @@ fun HomeScreen(
     val djNotReadyText = stringResource(Res.string.dj_not_ready)
     val isListenTogetherGuest by AndroidListenTogetherManager.isGuestPlaybackLockedFlow.collectAsStateWithLifecycle()
 
-    fun startDj() {
+    fun runDj(
+        failureText: String,
+        action: suspend (PlayerConnection) -> Boolean,
+    ) {
         if (playerConnection == null) {
             Toast.makeText(context, playerNotReadyText, Toast.LENGTH_SHORT).show()
             return
@@ -211,13 +223,46 @@ fun HomeScreen(
         isDjLoading = true
         scope.launch {
             try {
-                if (!playerConnection.startDj()) Toast.makeText(context, djNotReadyText, Toast.LENGTH_LONG).show()
+                if (!action(playerConnection)) Toast.makeText(context, failureText, Toast.LENGTH_LONG).show()
             } catch (_: TimeoutCancellationException) {
                 Toast.makeText(context, playerNotReadyText, Toast.LENGTH_SHORT).show()
             } finally {
                 isDjLoading = false
             }
         }
+    }
+
+    var isAskingDj by rememberSaveable { mutableStateOf(false) }
+    val djRequestFailedText = stringResource(Res.string.dj_request_failed)
+    val djPromptText = stringResource(Res.string.voice_search_prompt)
+
+    fun askDj(request: String) {
+        isAskingDj = false
+        runDj(djRequestFailedText) { it.askDj(request) }
+    }
+
+    val djSpeechLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            result.data
+                ?.takeIf { result.resultCode == Activity.RESULT_OK }
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.let(::askDj)
+        }
+    if (isAskingDj) {
+        val speechIntent =
+            remember(djPromptText) {
+                Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(RecognizerIntent.EXTRA_PROMPT, djPromptText)
+                    .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                    .takeIf { it.resolveActivity(context.packageManager) != null }
+            }
+        DjRequestDialog(
+            onDismiss = { isAskingDj = false },
+            onSubmit = ::askDj,
+            onSpeak = speechIntent?.let { { djSpeechLauncher.launch(it) } },
+        )
     }
 
     fun refreshHome() {
@@ -428,8 +473,9 @@ fun HomeScreen(
                                 DjHomeCard(
                                     playing = currentSong.value?.djBlock,
                                     isLoading = isDjLoading,
-                                    onStart = ::startDj,
+                                    onStart = { runDj(djNotReadyText) { it.startDj() } },
                                     onChangeTheme = { playerConnection?.changeDjTheme() },
+                                    onAsk = { isAskingDj = true },
                                 )
                             }
                         }

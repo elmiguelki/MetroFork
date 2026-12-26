@@ -60,6 +60,7 @@ private fun DjBlockInfo.reason(): String =
         DjTheme.MOOD -> "They fit the mood or genre ${label.orEmpty()}"
         DjTheme.ARTIST -> "They are all by ${label.orEmpty()}"
         DjTheme.DECADE -> "They are from the ${label.orEmpty()}s"
+        DjTheme.REQUEST -> "The listener asked for this: ${label.orEmpty()}"
     }
 
 private fun SongItem.promptJson(): JsonObject =

@@ -49,6 +49,8 @@ import androidx.wear.compose.material3.Text
 import coil3.compose.AsyncImage
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.action_like
+import com.metrolist.shared.generated.resources.dj_ask
+import com.metrolist.shared.generated.resources.dj_change_theme
 import com.metrolist.shared.generated.resources.loading
 import com.metrolist.shared.generated.resources.more_options
 import com.metrolist.shared.generated.resources.next
@@ -63,6 +65,7 @@ import com.metrolist.shared.generated.resources.repeat_mode_one
 import com.metrolist.shared.generated.resources.shuffle
 import com.metrolist.shared.generated.resources.smart_shuffle
 import com.metrolist.shared.generated.resources.unlike
+import com.metrolist.shared.generated.resources.voice_search_prompt
 import com.metrolist.shared.generated.resources.volume
 import com.metrolist.shared.generated.resources.wear_connect_headphones
 import com.metrolist.shared.generated.resources.wear_phone_unavailable
@@ -128,6 +131,7 @@ fun RemoteScreen() {
     val isUnavailable by remote.isUnavailable.collectAsState()
     val lifecycle = LocalLifecycleOwner.current
     LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { remote.observe() } }
+    val askDj = rememberTextInput(stringResource(Res.string.voice_search_prompt)) { remote.send(WearRemoteCommand.AskDj(it)) }
     val current = state
     val song = current?.song
     if (isUnavailable || current == null || song == null) {
@@ -144,7 +148,7 @@ fun RemoteScreen() {
     }
     PlayerLayout(
         song = song,
-        message = null,
+        message = djMessage(current.dj.status),
         isPlaying = current.isPlaying,
         isBuffering = false,
         progress = { if (current.durationMs > 0L) current.positionMs.toFloat() / current.durationMs else 0f },
@@ -154,8 +158,17 @@ fun RemoteScreen() {
         onVolume = { direction -> remote.send(WearRemoteCommand.SetVolume((current.volume + direction * 0.07f).coerceIn(0f, 1f))) },
     ) {
         LikeButton(current.isLiked) { remote.send(WearRemoteCommand.ToggleLike) }
-        ShuffleButton(current.isShuffled, current.isSmartShuffled) { remote.send(WearRemoteCommand.ToggleShuffle) }
-        RepeatButton(current.repeatMode) { remote.send(WearRemoteCommand.CycleRepeat) }
+        if (current.dj.block == null) {
+            ShuffleButton(current.isShuffled, current.isSmartShuffled) { remote.send(WearRemoteCommand.ToggleShuffle) }
+            RepeatButton(current.repeatMode) { remote.send(WearRemoteCommand.CycleRepeat) }
+        } else {
+            SmallButton(
+                MetrolistIcons.Filled.Album,
+                stringResource(Res.string.dj_change_theme),
+                { remote.send(WearRemoteCommand.ChangeDjTheme) },
+            )
+            SmallButton(MetrolistIcons.Rounded.Mic, stringResource(Res.string.dj_ask), askDj)
+        }
     }
 }
 

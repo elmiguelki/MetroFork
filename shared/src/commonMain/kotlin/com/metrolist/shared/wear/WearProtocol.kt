@@ -3,6 +3,8 @@ package com.metrolist.shared.wear
 import com.metrolist.shared.model.AlbumTiny
 import com.metrolist.shared.model.ArtistTiny
 import com.metrolist.shared.model.SongItem
+import com.metrolist.shared.playback.DjBlockInfo
+import com.metrolist.shared.playback.DjTheme
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -165,7 +167,22 @@ data class WearRemoteState(
     val repeatMode: Int = 0,
     val isLiked: Boolean = false,
     val volume: Float = 0f,
+    val dj: WearDjState = WearDjState(),
 )
+
+@Serializable
+enum class WearDjStatus { READY, WORKING, NOT_READY, NOTHING_FOUND }
+
+@Serializable
+data class WearDjState(
+    /** The name of the [DjTheme] that plays, or null when the queue is not a DJ session. */
+    val theme: String? = null,
+    val label: String? = null,
+    val status: WearDjStatus = WearDjStatus.READY,
+) {
+    val block: DjBlockInfo?
+        get() = DjTheme.entries.firstOrNull { it.name == theme }?.let { DjBlockInfo(it, label) }
+}
 
 @Serializable
 sealed interface WearRemoteCommand {
@@ -197,6 +214,20 @@ sealed interface WearRemoteCommand {
     @SerialName("volume")
     data class SetVolume(
         val volume: Float,
+    ) : WearRemoteCommand
+
+    @Serializable
+    @SerialName("dj_start")
+    data object StartDj : WearRemoteCommand
+
+    @Serializable
+    @SerialName("dj_change")
+    data object ChangeDjTheme : WearRemoteCommand
+
+    @Serializable
+    @SerialName("dj_ask")
+    data class AskDj(
+        val request: String,
     ) : WearRemoteCommand
 
     @Serializable
