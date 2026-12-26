@@ -1,4 +1,4 @@
-# Metrolist with Wear OS and Auto DJ
+# Metrolist fork by miguelki
 
 This is a fork of [Metrolist](https://github.com/MetrolistGroup/Metrolist), a Material Design YouTube Music client, with several additional features. It is not an official Metrolist release.
 
