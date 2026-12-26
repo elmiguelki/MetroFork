@@ -366,9 +366,8 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.metrolist.music"
-        // The watch app reads the same property: the Wear Data Layer only links apps with one package name and signature.
-        applicationIdSuffix = providers.gradleProperty("applicationIdSuffix").orNull
+        // The Wear Data Layer only links apps with the same package name and signature, so wearApp uses this ID too.
+        applicationId = "miguelki.metrolist.music"
         minSdk = 24
         targetSdk = 37
         versionCode = 158

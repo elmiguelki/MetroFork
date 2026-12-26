@@ -4,7 +4,7 @@
 
 ## Link between phone and watch
 
-Both apps talk over the Wear Data Layer. Google Play services only links two apps that have the **same application ID and the same signing certificate**, so build both with the same `applicationIdSuffix` property and the same keystore. The FOSS flavor contains no Play services and therefore has no watch support.
+Both apps talk over the Wear Data Layer. Google Play services only links two apps that have the **same application ID and the same signing certificate**, so keep `applicationId` equal in both `build.gradle.kts` files and sign both with the same keystore. The FOSS flavor contains no Play services and therefore has no watch support.
 
 The messages are defined in `com.metrolist.shared.wear.WearProtocol`. Every operation opens one `ChannelClient` channel:
 

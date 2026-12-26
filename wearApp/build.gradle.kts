@@ -27,8 +27,7 @@ android {
 
     defaultConfig {
         // The Wear Data Layer only links apps with the same package name and signature, so both match androidApp.
-        applicationId = "com.metrolist.music"
-        applicationIdSuffix = providers.gradleProperty("applicationIdSuffix").orNull
+        applicationId = "miguelki.metrolist.music"
         minSdk = 30
         targetSdk = 36
         versionCode = 1
