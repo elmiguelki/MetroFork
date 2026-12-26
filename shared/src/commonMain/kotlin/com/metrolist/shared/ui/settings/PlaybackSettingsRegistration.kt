@@ -329,6 +329,14 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                     description = stringResource(Res.string.smart_shuffle_desc),
                     checked = settings.smartShuffleAvailable,
                 ) { settings.smartShuffleAvailable = it }
+                if (Automix.isSupported) {
+                    switch(
+                        id = "djMix",
+                        title = stringResource(Res.string.dj_mix),
+                        description = stringResource(Res.string.dj_mix_desc),
+                        checked = settings.djMixesSongs,
+                    ) { settings.djMixesSongs = it }
+                }
             }
             switch(
                 id = "legacyShuffle",

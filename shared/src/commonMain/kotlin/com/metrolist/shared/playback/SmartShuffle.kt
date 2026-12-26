@@ -22,7 +22,7 @@ private fun SongItem.isQueuedByListener(): Boolean =
     !queueSourceTitle.isSmartShuffleQueueSource() && !queueSourceTitle.isRecommendationGeneratedQueueSource()
 
 /** The same for the album version and the music video of a song, which have different IDs. */
-private fun SongItem.versionKey(): Pair<String, String?> =
+internal fun SongItem.versionKey(): Pair<String, String?> =
     title.substringBefore(" (").trim().lowercase() to artists.firstOrNull()?.name?.lowercase()
 
 fun List<SongItem>.isLongEnoughForSmartShuffle(): Boolean = count(SongItem::isQueuedByListener) > SMART_SHUFFLE_MINIMUM_SONGS

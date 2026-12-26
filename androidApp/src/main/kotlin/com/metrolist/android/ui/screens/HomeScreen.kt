@@ -62,6 +62,7 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.metrolist.android.LocalMiniPlayerBottomInset
 import com.metrolist.android.LocalStartupPresentation
+import com.metrolist.android.listentogether.AndroidListenTogetherManager
 import com.metrolist.android.playback.LocalPlayerConnection
 import com.metrolist.android.ui.component.tabContentTopPadding
 import com.metrolist.android.ui.components.handleItemClick
@@ -70,6 +71,7 @@ import com.metrolist.android.ui.utils.playSong
 import com.metrolist.android.viewmodels.HomeViewModel
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.generated.resources.Res
+import com.metrolist.shared.generated.resources.dj_not_ready
 import com.metrolist.shared.generated.resources.home_load_failed
 import com.metrolist.shared.generated.resources.home_offline_empty
 import com.metrolist.shared.generated.resources.no_playable_items
@@ -85,9 +87,11 @@ import com.metrolist.shared.model.BrowseItem
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.YTItem
 import com.metrolist.shared.model.isAvailableOffline
+import com.metrolist.shared.playback.djBlock
 import com.metrolist.shared.settings.LibraryFilterType
 import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.components.ChipShelf
+import com.metrolist.shared.ui.components.DjHomeCard
 import com.metrolist.shared.ui.components.HomeLoadingPlaceholder
 import com.metrolist.shared.ui.components.PlayerMenuAction
 import com.metrolist.shared.ui.components.PopupVisibility
@@ -103,6 +107,7 @@ import com.metrolist.shared.ui.screens.HomeShelf
 import com.metrolist.shared.ui.screens.homeContentText
 import com.metrolist.shared.ui.wrapped.WrappedHomeCard
 import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
@@ -192,6 +197,27 @@ fun HomeScreen(
     LifecycleStartEffect(viewModel) {
         viewModel.shared.retryFailedLoad()
         onStopOrDispose { }
+    }
+
+    var isDjLoading by remember { mutableStateOf(false) }
+    val djNotReadyText = stringResource(Res.string.dj_not_ready)
+    val isListenTogetherGuest by AndroidListenTogetherManager.isGuestPlaybackLockedFlow.collectAsStateWithLifecycle()
+
+    fun startDj() {
+        if (playerConnection == null) {
+            Toast.makeText(context, playerNotReadyText, Toast.LENGTH_SHORT).show()
+            return
+        }
+        isDjLoading = true
+        scope.launch {
+            try {
+                if (!playerConnection.startDj()) Toast.makeText(context, djNotReadyText, Toast.LENGTH_LONG).show()
+            } catch (_: TimeoutCancellationException) {
+                Toast.makeText(context, playerNotReadyText, Toast.LENGTH_SHORT).show()
+            } finally {
+                isDjLoading = false
+            }
+        }
     }
 
     fun refreshHome() {
@@ -396,6 +422,16 @@ fun HomeScreen(
                                 label = { it.title },
                                 modifier = Modifier.padding(top = 1.dp),
                             )
+                        }
+                        if (!isOffline && !isListenTogetherGuest) {
+                            item(key = "dj_card") {
+                                DjHomeCard(
+                                    playing = currentSong.value?.djBlock,
+                                    isLoading = isDjLoading,
+                                    onStart = ::startDj,
+                                    onChangeTheme = { playerConnection?.changeDjTheme() },
+                                )
+                            }
                         }
                         item(key = "wrapped_card") {
                             WrappedHomeCard(

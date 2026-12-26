@@ -3167,6 +3167,30 @@
     <string name="smart_shuffle_desc">Tap shuffle again to mix in one suggested song for every three of yours. Needs a queue of more than 15 songs</string>
     <!-- Translators: Accessibility label of the icon that marks a song added by smart shuffle in the queue. -->
     <string name="smart_shuffle_suggestion">Suggested by smart shuffle</string>
+    <!-- Translators: Name of the feature that plays an endless session picked for the listener, like a disc jockey. Title of its Home card and its queue. -->
+    <string name="dj">DJ</string>
+    <!-- Translators: Supporting text of the DJ card on Home. -->
+    <string name="dj_desc">A session without end, picked from what you listen to</string>
+    <!-- Translators: Queue title during a DJ session. %1$s is the name of the feature, %2$s what the current songs have in common, such as "New for you". -->
+    <string name="dj_queue_title">%1$s: %2$s</string>
+    <!-- Translators: Button that makes the DJ move on to songs of another kind. -->
+    <string name="dj_change_theme">Change the mood</string>
+    <!-- Translators: Message when the DJ cannot start. -->
+    <string name="dj_not_ready">The DJ couldn't start. It needs a connection and some songs you've played or liked</string>
+    <!-- Translators: What the DJ is playing: songs the listener plays often or liked. -->
+    <string name="dj_theme_favorites">Your favorites</string>
+    <!-- Translators: What the DJ is playing: songs the listener used to play. -->
+    <string name="dj_theme_forgotten">Songs you used to play</string>
+    <!-- Translators: What the DJ is playing: songs the listener has not played before. -->
+    <string name="dj_theme_discovery">New for you</string>
+    <!-- Translators: What the DJ is playing: songs by one artist. %1$s is the artist's name. -->
+    <string name="dj_theme_artist">More from %1$s</string>
+    <!-- Translators: What the DJ is playing: songs from one decade. %1$s is its first year, such as 1980. -->
+    <string name="dj_theme_decade">From the %1$ss</string>
+    <!-- Translators: Setting that beat-matches and blends the songs of a DJ session. -->
+    <string name="dj_mix">Mix in DJ sessions</string>
+    <!-- Translators: Supporting text beneath the setting that blends the songs of a DJ session. -->
+    <string name="dj_mix_desc">Beat-match and blend the songs the DJ plays</string>
     <!-- Translators: Heading for the setting that makes shuffle avoid recently played songs. -->
     <string name="fewer_shuffle_repeats">Fewer repeats</string>
     <!-- Translators: Supporting text beneath the fewer repeats option in the settings. Turning it off makes shuffle fully random. -->

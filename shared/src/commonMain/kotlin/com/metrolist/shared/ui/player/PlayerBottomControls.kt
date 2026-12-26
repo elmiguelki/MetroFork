@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.collapse
+import com.metrolist.shared.generated.resources.dj_change_theme
 import com.metrolist.shared.generated.resources.hours
 import com.metrolist.shared.generated.resources.hours_and_minutes
 import com.metrolist.shared.generated.resources.less_than_one_minute
@@ -61,6 +62,7 @@ import com.metrolist.shared.generated.resources.volume
 import com.metrolist.shared.model.RepeatMode
 import com.metrolist.shared.playback.LocalPlayerSession
 import com.metrolist.shared.playback.SleepTimerState
+import com.metrolist.shared.playback.djBlock
 import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.components.PlayerConnectedButtonGroup
 import com.metrolist.shared.ui.components.focusOutline
@@ -116,6 +118,13 @@ internal fun PlayerBottomControls(
     val hapticManager = rememberMetrolistHaptics()
     val playerConnection = LocalPlayerSession.current
     val volume by playerConnection?.volume?.collectAsState() ?: remember { mutableFloatStateOf(1f) }
+    val isDjPlaying =
+        playerConnection
+            ?.currentSong
+            ?.collectAsState()
+            ?.value
+            ?.djBlock != null
+    val isQueueLoading = playerConnection?.isQueueLoading?.collectAsState()?.value == true
     var lastAudibleVolume by remember { mutableFloatStateOf(1f) }
 
     LaunchedEffect(volume) {
@@ -282,6 +291,33 @@ internal fun PlayerBottomControls(
                             contentDescription = stringResource(if (volume > 0.01f) Res.string.mute else Res.string.unmute),
                             modifier = Modifier.size(22.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                if (isDjPlaying && !isListenTogetherGuest) {
+                    FilledTonalIconButton(
+                        onClick = {
+                            hapticManager.perform(HapticEvent.PRESS)
+                            playerConnection.changeDjTheme()
+                        },
+                        enabled = !isQueueLoading,
+                        shapes = IconButtonDefaults.shapes(shape = CircleShape),
+                        modifier =
+                            Modifier
+                                .size(touchTarget)
+                                .focusedPlayerBorder(CircleShape)
+                                .playerControlBlend(),
+                        colors =
+                            IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = playerInactiveControlContainerColor(),
+                                contentColor = playerControlContentColor(),
+                            ),
+                    ) {
+                        Icon(
+                            MetrolistIcons.Filled.Album,
+                            contentDescription = stringResource(Res.string.dj_change_theme),
+                            modifier = Modifier.size(24.dp),
                         )
                     }
                 }

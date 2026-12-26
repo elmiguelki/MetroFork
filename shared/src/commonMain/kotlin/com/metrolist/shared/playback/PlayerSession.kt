@@ -95,6 +95,9 @@ interface PlayerSession {
 
     fun toggleShuffle()
 
+    /** Moves a DJ session on to a block with another theme. */
+    fun changeDjTheme() = Unit
+
     fun startRadio(song: SongItem)
 
     fun selectQueueChip(chipId: String)

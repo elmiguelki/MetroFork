@@ -22,9 +22,11 @@ import com.metrolist.shared.model.buildRadioQueueRecommendations
 import com.metrolist.shared.model.isPodcast
 import com.metrolist.shared.model.isVideoSong
 import com.metrolist.shared.model.selectRadioQueueChip
+import com.metrolist.shared.playback.DJ_QUEUE_ORIGIN
 import com.metrolist.shared.playback.MusicQueue
 import com.metrolist.shared.playback.MusicQueueSnapshot
 import com.metrolist.shared.playback.PlaybackSeekSource
+import com.metrolist.shared.playback.QUEUE_SOURCE_ADDED_MANUALLY
 import com.metrolist.shared.playback.QUEUE_SOURCE_AUTO_MIX
 import com.metrolist.shared.playback.QUEUE_SOURCE_RECOMMENDED
 import com.metrolist.shared.playback.SmartShuffleRecommender
@@ -129,6 +131,9 @@ internal class AndroidQueueCoordinator(
         private set(value) {
             player.mixingOrigin = value
         }
+
+    /** [AndroidDjSession] extends this queue instead of autoplay. */
+    val isDjSession: Boolean get() = mixingOrigin == DJ_QUEUE_ORIGIN
     private val _playlistPage = MutableStateFlow<PlaylistPage?>(null)
     val playlistPageState = _playlistPage.asStateFlow()
     var playlistPage: PlaylistPage?
@@ -590,6 +595,29 @@ internal class AndroidQueueCoordinator(
         return true
     }
 
+    /** Starts a DJ session with [songs]. Returns false when another device took the queue. */
+    fun playDj(songs: List<SongItem>): Boolean {
+        playQueue(songs, queueTitle = context.getString(R.string.dj), shuffleModeEnabled = false, mixingOrigin = DJ_QUEUE_ORIGIN)
+        if (!isDjSession) return false
+        _repeatMode.value = Player.REPEAT_MODE_OFF
+        onSave()
+        return true
+    }
+
+    fun appendDjSongs(songs: List<SongItem>) = appendPlaylistSongs(songs)
+
+    /** Puts [songs] next in place of the ones the DJ had planned and skips to them. Songs added by hand stay behind them. */
+    fun switchDjSongs(songs: List<SongItem>) {
+        val added =
+            player.songQueue.value
+                .drop(player.currentMediaItemIndex.value + 1)
+                .filter { it.queueSourceTitle == QUEUE_SOURCE_ADDED_MANUALLY }
+        player.replaceUpcomingQueue(songs + added)
+        queuedSongIds.addAll(songs.map(SongItem::id))
+        onSave()
+        player.skipToNext(resumePlayback = true)
+    }
+
     private fun appendPlaylistSongs(songs: List<SongItem>) {
         player.appendPlaylistSongs(songs)
         queuedSongIds.addAll(songs.map(SongItem::id))
@@ -854,7 +882,7 @@ internal class AndroidQueueCoordinator(
         )
 
     private fun canBootstrapRecommendations(): Boolean =
-        recommendationLockedSessionId != queueSessionId &&
+        !isDjSession && recommendationLockedSessionId != queueSessionId &&
             radioSeedLockedSessionId != queueSessionId &&
             shouldBootstrapQueueRecommendations(isFiniteQueue, Settings.shared.autoLoadMore, playlistPage?.hasMore == true)
 
@@ -1049,7 +1077,8 @@ internal class AndroidQueueCoordinator(
         }
 
     private fun canSuggestInShuffle(): Boolean =
-        Settings.shared.smartShuffleAvailable && !isExplicitRadioQueue && !AndroidDeviceConnect.manager.remote.isFollowing &&
+        Settings.shared.smartShuffleAvailable && !isExplicitRadioQueue && !isDjSession &&
+            !AndroidDeviceConnect.manager.remote.isFollowing &&
             !AndroidListenTogetherManager.isGuestPlaybackLocked && player.songQueue.value.isLongEnoughForSmartShuffle()
 
     /** Moves on from plain shuffle. Returns false when this queue has no smart shuffle, so shuffle should turn off instead. */
@@ -1196,7 +1225,7 @@ internal class AndroidQueueCoordinator(
         sessionId: Long,
         seedSongId: String?,
     ): Boolean {
-        if (!PlaybackNetworkStateStore.current.connected) return false
+        if (isDjSession || !PlaybackNetworkStateStore.current.connected) return false
         recommendationBootstrapJob?.join()
         if (!PlaybackNetworkStateStore.current.connected || sessionId != queueSessionId) return false
         if (!Settings.shared.autoLoadMore || repeatMode.value != Player.REPEAT_MODE_OFF) return false

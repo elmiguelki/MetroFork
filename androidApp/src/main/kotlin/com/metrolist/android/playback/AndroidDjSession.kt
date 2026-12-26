@@ -1,0 +1,165 @@
+package com.metrolist.android.playback
+
+import androidx.compose.runtime.snapshotFlow
+import androidx.media3.common.Player
+import com.metrolist.android.deviceconnect.AndroidDeviceConnect
+import com.metrolist.android.listentogether.AndroidListenTogetherManager
+import com.metrolist.shared.model.SongItem
+import com.metrolist.shared.playback.DjBlock
+import com.metrolist.shared.playback.DjLibrary
+import com.metrolist.shared.playback.DjPlanner
+import com.metrolist.shared.playback.djBlock
+import com.metrolist.shared.settings.BlockedContent
+import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+
+/** The songs left in the queue when the next block is added. */
+private const val REFILL_AT_SONGS = 2
+private const val SKIP_BEFORE_MS = 30_000L
+
+/** Keeps a DJ queue going. Runs on the main thread, like the queue. */
+internal class AndroidDjSession(
+    private val scope: CoroutineScope,
+    private val player: AndroidPlaybackPlayer,
+    private val queue: AndroidQueueCoordinator,
+    private val library: DjLibrary,
+    private val analyze: (List<SongItem>) -> Unit,
+) {
+    private var planner = newPlanner()
+    private var plannedSessionId: Long? = null
+
+    /** The next block is planned ahead, so changing the theme does not wait for the network. */
+    private var planned: Deferred<DjBlock?>? = null
+    private var extension: Job? = null
+    private var switching: Job? = null
+    private var failedEntryKey: Long? = null
+    private var switchedFrom: SongItem? = null
+
+    private fun newPlanner() = DjPlanner(library) { !BlockedContent.isHiddenFromFeeds(it) && !SoundProof.matches(it) }
+
+    /** Returns false when there is no listening history or connection to start from. */
+    suspend fun start(isCurrent: () -> Boolean): Boolean {
+        val opener = newPlanner()
+        val songs =
+            queue.withQueueLoading {
+                opener.next(emptyList())?.let { opener.arrange(it, previous = null, queue = emptyList()) }
+            }
+        if (songs.isNullOrEmpty()) return false
+        if (!isCurrent() || !queue.playDj(songs)) return true
+        reset(opener)
+        analyze(songs)
+        planNext()
+        return true
+    }
+
+    fun changeTheme() {
+        if (!canPlan() || switching?.isActive == true) return
+        useCurrentSession()
+        extension?.cancel()
+        val sessionId = queue.queueSessionId
+        switching =
+            scope.launch {
+                player.currentSong.value
+                    ?.djBlock
+                    ?.let { planner.onThemeRejected(it.theme) }
+                val songs = queue.withQueueLoading { nextSongs(player.currentSong.value, playedSongs()) }
+                if (songs.isEmpty() || sessionId != queue.queueSessionId || !canPlan()) return@launch
+                switchedFrom = player.currentSong.value
+                queue.switchDjSongs(songs)
+                analyze(songs)
+                planNext()
+            }
+    }
+
+    fun observe() {
+        scope.launch {
+            combine(
+                player.queueState,
+                queue.repeatMode,
+                snapshotFlow { queue.isDjSession },
+                PlaybackNetworkStateStore.state,
+            ) { _, _, _, _ -> }.collect { extend() }
+        }
+        scope.launch {
+            var song: SongItem? = null
+            var positionMs = 0L
+            combine(player.currentSong, player.currentPosition) { current, position -> current to position }
+                .distinctUntilChanged()
+                .collect { (current, position) ->
+                    val previous = song
+                    if (previous?.id == current?.id) {
+                        // The position can reset before the song changes.
+                        if (position > 0L) positionMs = position
+                    } else {
+                        val skipped = previous?.djBlock != null && positionMs in 1 until SKIP_BEFORE_MS && queue.isDjSession
+                        // Changing the theme says nothing about the artist.
+                        if (skipped && previous?.id != switchedFrom?.id) planner.onSkipped(previous)
+                        switchedFrom = null
+                        song = current
+                        positionMs = 0L
+                    }
+                }
+        }
+    }
+
+    private fun canPlan(): Boolean =
+        queue.isDjSession && PlaybackNetworkStateStore.current.connected && !AndroidDeviceConnect.manager.remote.isFollowing &&
+            !AndroidListenTogetherManager.isGuestPlaybackLocked
+
+    private fun extend() {
+        if (!canPlan() || queue.repeatMode.value != Player.REPEAT_MODE_OFF) return
+        if (extension?.isActive == true || switching?.isActive == true) return
+        val state = player.queueState.value
+        val current = state.entries.getOrNull(state.currentIndex) ?: return
+        if (state.entries.lastIndex - state.currentIndex > REFILL_AT_SONGS || failedEntryKey == current.key) return
+        useCurrentSession()
+        val sessionId = queue.queueSessionId
+        extension =
+            scope.launch {
+                val songs = nextSongs(player.songQueue.value.lastOrNull(), player.songQueue.value)
+                if (sessionId != queue.queueSessionId || !canPlan()) return@launch
+                // Retry with the next song instead of on every queue change.
+                failedEntryKey = current.key.takeIf { songs.isEmpty() }
+                if (songs.isEmpty()) return@launch
+                queue.appendDjSongs(songs)
+                analyze(songs)
+                planNext()
+            }
+    }
+
+    /** A queue restored after a restart, or started again, gets its own planner. */
+    private fun useCurrentSession() {
+        if (plannedSessionId != queue.queueSessionId) reset(newPlanner())
+    }
+
+    private fun reset(newPlanner: DjPlanner) {
+        planned?.cancel()
+        planned = null
+        extension?.cancel()
+        planner = newPlanner
+        plannedSessionId = queue.queueSessionId
+        failedEntryKey = null
+    }
+
+    private fun planNext() {
+        planned = scope.async { planner.next(player.songQueue.value) }
+    }
+
+    private suspend fun nextSongs(
+        previous: SongItem?,
+        queued: List<SongItem>,
+    ): List<SongItem> {
+        val ready = planned
+        planned = null
+        val block = ready?.await() ?: planner.next(queued) ?: return emptyList()
+        return planner.arrange(block, previous, queued)
+    }
+
+    private fun playedSongs(): List<SongItem> = player.songQueue.value.take(player.currentMediaItemIndex.value + 1)
+}

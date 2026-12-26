@@ -109,6 +109,7 @@ internal fun List<SettingsGroupRegistration>.prioritized(page: SettingsPageId): 
                         "persistentShuffle",
                         "fewerShuffleRepeats",
                         "smartShuffle",
+                        "djMix",
                         "legacyShuffle",
                         "addToQueueBeforeUpcoming",
                         "preventDuplicates",

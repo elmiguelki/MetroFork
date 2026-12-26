@@ -1684,6 +1684,19 @@ class PlayerConnection(
         }
     }
 
+    /** Starts a DJ session. Returns false when the DJ knows nothing about the listener yet or cannot load anything. */
+    suspend fun startDj(): Boolean {
+        val generation = reserveExplicitPlaybackGeneration()
+        awaitConnected()
+        val session = musicService?.djSession ?: return false
+        return session.start { generation == explicitPlaybackGeneration }
+    }
+
+    override fun changeDjTheme() {
+        if (deferUntilConnected { changeDjTheme() }) return
+        musicService?.djSession?.changeTheme()
+    }
+
     override fun selectQueueChip(chipId: String) {
         if (deferUntilConnected { selectQueueChip(chipId) }) return
         musicService?.selectQueueChip(chipId)

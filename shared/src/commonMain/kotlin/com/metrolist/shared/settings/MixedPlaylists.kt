@@ -1,5 +1,6 @@
 package com.metrolist.shared.settings
 
+import com.metrolist.shared.playback.DJ_QUEUE_ORIGIN
 import com.metrolist.shared.playback.mixingPlaylistKey
 import kotlinx.serialization.json.Json
 import kotlin.concurrent.Volatile
@@ -12,7 +13,8 @@ object MixedPlaylists {
             write = { Settings.shared.mixedPlaylistsJson = it },
         )
 
-    fun isMixed(playlistId: String): Boolean = store.isMixed(playlistId)
+    fun isMixed(playlistId: String): Boolean =
+        if (playlistId == DJ_QUEUE_ORIGIN) Settings.shared.djMixesSongs else store.isMixed(playlistId)
 
     fun hasAny(): Boolean = store.hasAny()
 

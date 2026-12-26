@@ -163,6 +163,7 @@ import com.metrolist.shared.model.moveSelection
 import com.metrolist.shared.playback.LocalPlayerSession
 import com.metrolist.shared.playback.QueueRemoval
 import com.metrolist.shared.playback.SleepTimerState
+import com.metrolist.shared.playback.djBlock
 import com.metrolist.shared.playback.isSmartShuffleQueueSource
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.LocalIsTv
@@ -177,6 +178,7 @@ import com.metrolist.shared.ui.components.aiLabeledIds
 import com.metrolist.shared.ui.components.animateCurrentSongColors
 import com.metrolist.shared.ui.components.animatedCurrentSongArtworkShape
 import com.metrolist.shared.ui.components.currentSongSemantics
+import com.metrolist.shared.ui.components.djQueueTitle
 import com.metrolist.shared.ui.components.images.AsyncImage
 import com.metrolist.shared.ui.components.isAiLabeled
 import com.metrolist.shared.ui.components.rememberArtworkShapeRotation
@@ -1777,6 +1779,12 @@ fun QueueScreen(
     val downloadSongs = platform.rememberSongDownloader()
     val addToPlaylist = platform.rememberPlaylistAdder()
     val queueTitleFallback = stringResource(Res.string.queue)
+    val djTitle =
+        uiState.queueItems
+            .getOrNull(uiState.currentQueueIndex)
+            ?.song
+            ?.djBlock
+            ?.let { djQueueTitle(it) }
     val snackbarHostState = remember { SnackbarHostState() }
     val currentEntryKey = uiState.queueEntryKeys.getOrNull(uiState.currentQueueIndex)
 
@@ -1871,12 +1879,14 @@ fun QueueScreen(
             reorderableTracks,
             canControlPlayback,
             queueTitleFallback,
+            djTitle,
         ) {
             QueueScreenState(
                 playlist =
                     PlaylistInfo(
                         name =
-                            uiState.queueTitle?.takeIf { it.isNotBlank() }
+                            djTitle
+                                ?: uiState.queueTitle?.takeIf { it.isNotBlank() }
                                 ?: uiState.currentSong?.title?.takeIf { it.isNotBlank() }
                                 ?: queueTitleFallback,
                         trackCount = uiState.queueEntryKeys.count { it >= 0 },

@@ -544,6 +544,7 @@ class Settings(
     var useLegacyShuffle by preference(UseLegacyShuffleKey, true)
     var fewerShuffleRepeats by preference(true)
     var smartShuffleAvailable by preference(true)
+    var djMixesSongs by preference(true)
     var rejectedSmartSuggestionsJson by preference("[]")
 
     fun rejectedSmartSuggestions(): List<String> =

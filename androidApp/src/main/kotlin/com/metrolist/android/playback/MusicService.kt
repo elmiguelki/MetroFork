@@ -127,6 +127,7 @@ import com.metrolist.shared.model.isVideoSong
 import com.metrolist.shared.model.playlistOccurrenceIdentity
 import com.metrolist.shared.model.previewThumbnailUrl
 import com.metrolist.shared.playback.CACHED_AUDIO_PROFILE_ID
+import com.metrolist.shared.playback.DJ_QUEUE_ORIGIN
 import com.metrolist.shared.playback.MusicQueueEntry
 import com.metrolist.shared.playback.PauseOnMuteController
 import com.metrolist.shared.playback.PlaybackErrorContext
@@ -1963,6 +1964,7 @@ class MusicService :
         }
         queueCoordinator.observeAutoLoadMore()
         queueCoordinator.observeSmartShuffle()
+        djSession.observe()
         serviceScope.launch {
             combine(
                 player.currentPosition
@@ -3834,6 +3836,12 @@ class MusicService :
     val mixingAnalysis by lazy {
         Automix.analysisQueue(serviceScope, database.dao(), player.queueState) { song, urgent ->
             audioCacheManager.automixSourceFile(song, urgent = urgent)
+        }
+    }
+
+    internal val djSession by lazy {
+        AndroidDjSession(serviceScope, player, queueCoordinator, AndroidDjLibrary(database.dao())) { songs ->
+            if (Automix.isSupported) mixingAnalysis.enqueue(DJ_QUEUE_ORIGIN, songs)
         }
     }
 
