@@ -12,11 +12,21 @@ The messages are defined in `com.metrolist.shared.wear.WearProtocol`. Every oper
 | --- | --- |
 | `/metrolist/v1/sync` | The watch sends its known revision and queued edits. The phone applies the edits and answers with their outcomes, plus the library if it changed. |
 | `/metrolist/v1/song` | The phone sends the audio of one song, from its own storage when it has it. |
-| `/metrolist/v1/remote` | The watch shows and controls the phone's player for as long as the channel is open. |
+| `/metrolist/v1/remote` | The watch shows and controls the phone's player for as long as the channel is open. `ShowQueue` adds the current song and the next 99 to the states, and the phone sends them again only when they change. |
 
-When its library changes, the phone writes the data item `/metrolist/library-changed`, which wakes the watch to sync.
+When its library changes, the phone writes the data item `/metrolist/library-changed`, which wakes the watch to sync. `/metrolist/now-playing` holds the song that plays on the phone, so `PhonePlayback` knows it without opening a channel.
 
 Account cookies never leave the phone. The watch uses YouTube anonymously, and everything that needs an account goes through an edit that the phone applies.
+
+## Opening the controls
+
+The remote control opens from the app. Metrolist adds no shortcut to the watch face while the phone plays, because the system already shows its own and the two would sit side by side.
+
+The system's own controls open from the app list, the watch face and gestures. Wear OS 7 defines `REMOTE_MEDIA_ACTIVITY` for replacing them per app, and `MainActivity` declares it, but a Galaxy Watch8 with Wear OS 7 did not use it in December 2026. It opens its own controls there.
+
+## Playing a song that was found
+
+While the watch or the phone plays, tapping a search result opens its options instead of replacing the queue. "Play next" and "Add to queue" then appear once for each device that applies. Each request to the phone uses its own channel and waits until the phone confirms it.
 
 ## Edits made on the watch
 

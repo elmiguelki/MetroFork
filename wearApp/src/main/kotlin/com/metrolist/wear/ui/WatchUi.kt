@@ -46,6 +46,8 @@ class Navigator(
 
     fun remote() = open(REMOTE)
 
+    fun remoteQueue() = open(REMOTE_QUEUE)
+
     fun dj() = open(DJ)
 
     fun playlist(id: String) = open("$PLAYLIST/${Uri.encode(id)}")
@@ -68,6 +70,7 @@ class Navigator(
         const val SEARCH = "search"
         const val DOWNLOADS = "downloads"
         const val REMOTE = "remote"
+        const val REMOTE_QUEUE = "remote-queue"
         const val DJ = "dj"
         const val PLAYLIST = "playlist"
         const val SONG = "song"
@@ -82,15 +85,16 @@ private fun NavBackStackEntry.song(): WearSong =
     WearProtocol.json.decodeFromString(WearSong.serializer(), checkNotNull(arguments?.getString(Navigator.ARG_SONG)))
 
 @Composable
-fun WatchUi(openPlayer: MutableStateFlow<Boolean>) {
+fun WatchUi(requestedScreen: MutableStateFlow<String?>) {
     val controller = rememberSwipeDismissableNavController()
     val navigator = Navigator(controller)
-    val playerRequested by openPlayer.collectAsState()
-    LaunchedEffect(playerRequested) {
-        if (playerRequested) {
-            navigator.player()
-            openPlayer.value = false
+    val requested by requestedScreen.collectAsState()
+    LaunchedEffect(requested) {
+        when (requested) {
+            Navigator.PLAYER -> navigator.player()
+            Navigator.REMOTE -> navigator.remote()
         }
+        requestedScreen.value = null
     }
     MaterialTheme(colorScheme = colors) {
         AppScaffold {
@@ -100,7 +104,8 @@ fun WatchUi(openPlayer: MutableStateFlow<Boolean>) {
                 composable(Navigator.QUEUE) { QueueScreen(navigator) }
                 composable(Navigator.SEARCH) { SearchScreen(navigator) }
                 composable(Navigator.DOWNLOADS) { DownloadsScreen(navigator) }
-                composable(Navigator.REMOTE) { RemoteScreen() }
+                composable(Navigator.REMOTE) { RemoteScreen(navigator) }
+                composable(Navigator.REMOTE_QUEUE) { RemoteQueueScreen(navigator) }
                 composable(Navigator.DJ) { DjScreen(navigator) }
                 composable("${Navigator.PLAYLIST}/{${Navigator.ARG_ID}}") {
                     PlaylistScreen(checkNotNull(it.arguments?.getString(Navigator.ARG_ID)), navigator)

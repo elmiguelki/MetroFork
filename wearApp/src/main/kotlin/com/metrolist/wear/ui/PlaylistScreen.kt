@@ -26,11 +26,13 @@ import com.metrolist.shared.generated.resources.rename
 import com.metrolist.shared.generated.resources.shuffle
 import com.metrolist.shared.generated.resources.song_count
 import com.metrolist.shared.generated.resources.wear_download_progress
+import com.metrolist.shared.generated.resources.wear_play_on_phone
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.wear.WearProtocol
 import com.metrolist.wear.data.LibraryStore
 import com.metrolist.wear.data.OfflineStore
 import com.metrolist.wear.playback.PlaybackClient
+import com.metrolist.wear.sync.PhoneRemote
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -43,6 +45,8 @@ fun PlaylistScreen(
     val library = koinInject<LibraryStore>()
     val offlineStore = koinInject<OfflineStore>()
     val player = koinInject<PlaybackClient>()
+    val remote = koinInject<PhoneRemote>()
+    val phoneRequest = rememberPhoneRequest()
     val view by library.view.collectAsState()
     val offline by offlineStore.state.collectAsState()
     val playback by player.state.collectAsState()
@@ -56,8 +60,10 @@ fun PlaylistScreen(
     val songs = remember(view, playlist) { view.songs(playlist) }
     val rename = rememberTextInput(stringResource(Res.string.playlist_name)) { library.renamePlaylist(playlist.id, it) }
 
+    val name = playlist.displayName()
+
     ListScreen { spec ->
-        item(key = "header") { Header(playlist.displayName(), spec) }
+        item(key = "header") { Header(name, spec) }
         if (songs.isEmpty()) {
             item(key = "empty") { Note(stringResource(if (playlist.isComplete) Res.string.nothing_to_show else Res.string.loading), spec) }
         } else {
@@ -83,6 +89,25 @@ fun PlaylistScreen(
                         navigator.player()
                     },
                     icon = MetrolistIcons.Filled.Shuffle,
+                )
+            }
+            item(key = "phone") {
+                ListButton(
+                    stringResource(Res.string.wear_play_on_phone),
+                    spec,
+                    onClick = {
+                        phoneRequest.run(
+                            PhoneAction.PLAY,
+                            send = { remote.play(songs, startIndex = 0, positionMs = 0L, title = name) },
+                            onAccepted = {
+                                player.pause()
+                                navigator.remote()
+                            },
+                        )
+                    },
+                    icon = MetrolistIcons.Filled.Devices,
+                    secondary = phoneRequest.status(PhoneAction.PLAY),
+                    enabled = !phoneRequest.isRunning,
                 )
             }
             item(key = "download") {

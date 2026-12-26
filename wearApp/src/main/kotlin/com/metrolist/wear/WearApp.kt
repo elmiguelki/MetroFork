@@ -26,6 +26,7 @@ import com.metrolist.wear.playback.SmartShuffle
 import com.metrolist.wear.playback.WatchSettings
 import com.metrolist.wear.sync.DataLayerPhoneLink
 import com.metrolist.wear.sync.PhoneLink
+import com.metrolist.wear.sync.PhonePlayback
 import com.metrolist.wear.sync.PhoneRemote
 import com.metrolist.wear.sync.SyncManager
 import kotlinx.coroutines.CoroutineScope
@@ -91,6 +92,7 @@ private val wearModule =
         single { OfflineStore(androidContext(), get(), get()) }
         single { SyncManager(get(), get(), get(), get()) }
         single { PhoneRemote(get()) }
+        single { PhonePlayback(androidContext(), get()) }
         single { SongFetcher(androidContext(), get()) }
         single { StreamCache(androidContext(), get(), get(), get()) }
         single { WatchSettings(androidContext()) }

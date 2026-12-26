@@ -13,6 +13,7 @@ import com.metrolist.shared.generated.resources.dj_ask
 import com.metrolist.shared.generated.resources.dj_change_theme
 import com.metrolist.shared.generated.resources.dj_not_ready
 import com.metrolist.shared.generated.resources.dj_request_failed
+import com.metrolist.shared.generated.resources.dj_stop
 import com.metrolist.shared.generated.resources.loading
 import com.metrolist.shared.generated.resources.play
 import com.metrolist.shared.generated.resources.voice_search_prompt
@@ -81,6 +82,16 @@ fun DjScreen(navigator: Navigator) {
         if (message != null) item(key = "message") { Note(message, spec) }
         item(key = "ask") {
             ListButton(stringResource(Res.string.dj_ask), spec, ask, MetrolistIcons.Rounded.Mic, enabled = isReady)
+        }
+        if (block != null) {
+            item(key = "stop") {
+                ListButton(
+                    stringResource(Res.string.dj_stop),
+                    spec,
+                    { remote.send(WearRemoteCommand.StopDj) },
+                    MetrolistIcons.Outlined.Close,
+                )
+            }
         }
     }
 }

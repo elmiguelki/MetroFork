@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -125,7 +126,7 @@ fun PlayerScreen(navigator: Navigator) {
 
 /** Controls for the phone's player. */
 @Composable
-fun RemoteScreen() {
+fun RemoteScreen(navigator: Navigator) {
     val remote = koinInject<PhoneRemote>()
     val state by remote.state.collectAsState()
     val isUnavailable by remote.isUnavailable.collectAsState()
@@ -157,17 +158,55 @@ fun RemoteScreen() {
         onNext = { remote.send(WearRemoteCommand.Next) },
         onVolume = { direction -> remote.send(WearRemoteCommand.SetVolume((current.volume + direction * 0.07f).coerceIn(0f, 1f))) },
     ) {
-        LikeButton(current.isLiked) { remote.send(WearRemoteCommand.ToggleLike) }
+        // Four buttons only fit when the outer ones follow the edge of the round display.
+        val outer = Modifier.offset(y = (-14).dp).size(40.dp)
+        val inner = Modifier.size(40.dp)
+        LikeButton(current.isLiked, outer) { remote.send(WearRemoteCommand.ToggleLike) }
         if (current.dj.block == null) {
-            ShuffleButton(current.isShuffled, current.isSmartShuffled) { remote.send(WearRemoteCommand.ToggleShuffle) }
-            RepeatButton(current.repeatMode) { remote.send(WearRemoteCommand.CycleRepeat) }
+            ShuffleButton(current.isShuffled, current.isSmartShuffled, inner) { remote.send(WearRemoteCommand.ToggleShuffle) }
+            RepeatButton(current.repeatMode, inner) { remote.send(WearRemoteCommand.CycleRepeat) }
         } else {
             SmallButton(
                 MetrolistIcons.Filled.Album,
                 stringResource(Res.string.dj_change_theme),
                 { remote.send(WearRemoteCommand.ChangeDjTheme) },
+                inner,
             )
-            SmallButton(MetrolistIcons.Rounded.Mic, stringResource(Res.string.dj_ask), askDj)
+            SmallButton(MetrolistIcons.Rounded.Mic, stringResource(Res.string.dj_ask), askDj, inner)
+        }
+        SmallButton(MetrolistIcons.AutoMirrored.Filled.QueueMusic, stringResource(Res.string.queue), navigator::remoteQueue, outer)
+    }
+}
+
+/** What the phone plays now and next. */
+@Composable
+fun RemoteQueueScreen(navigator: Navigator) {
+    val remote = koinInject<PhoneRemote>()
+    val queue by remote.queue.collectAsState()
+    val isUnavailable by remote.isUnavailable.collectAsState()
+    val lifecycle = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { remote.observe(withQueue = true) } }
+    val entries = queue
+    if (isUnavailable || entries == null) {
+        Message(stringResource(if (isUnavailable) Res.string.wear_phone_unavailable else Res.string.loading))
+        return
+    }
+    ListScreen { spec ->
+        item(key = "header") { Header(stringResource(Res.string.queue), spec) }
+        if (entries.isEmpty()) item(key = "empty") { Note(stringResource(Res.string.not_playing), spec) }
+        items(entries, key = { it.key }) { entry ->
+            val suggestion = if (entry.isSuggestion) stringResource(Res.string.smart_shuffle) else null
+            MediaButton(
+                entry.song.title,
+                listOfNotNull(suggestion, entry.song.subtitle()).joinToString(" • "),
+                entry.song.thumbnail,
+                spec,
+                // Leaving the screen here would close the channel before it carries the command.
+                onClick = { remote.send(WearRemoteCommand.SkipTo(entry.key)) },
+                onLongClick = { navigator.songOptions(entry.song) },
+                longClickLabel = stringResource(Res.string.more_options),
+                isCurrent = entry == entries.first(),
+            )
         }
     }
 }
@@ -181,8 +220,8 @@ fun QueueScreen(navigator: Navigator) {
         item(key = "header") { Header(stringResource(Res.string.queue), spec) }
         item(key = "modes") {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-                ShuffleButton(state.isShuffled, state.isSmartShuffled, player::toggleShuffle)
-                RepeatButton(state.repeatMode, player::cycleRepeat)
+                ShuffleButton(state.isShuffled, state.isSmartShuffled, onClick = player::toggleShuffle)
+                RepeatButton(state.repeatMode, onClick = player::cycleRepeat)
                 SmallButton(MetrolistIcons.AutoMirrored.Filled.VolumeUp, stringResource(Res.string.volume), { showVolume(context) })
             }
         }
@@ -332,11 +371,13 @@ private fun PlayButton(
 @Composable
 private fun LikeButton(
     isLiked: Boolean,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) = SmallButton(
     if (isLiked) MetrolistIcons.Rounded.Favorite else MetrolistIcons.Rounded.FavoriteBorder,
     stringResource(if (isLiked) Res.string.unlike else Res.string.action_like),
     onClick,
+    modifier,
     isActive = isLiked,
 )
 
@@ -344,17 +385,20 @@ private fun LikeButton(
 private fun ShuffleButton(
     isShuffled: Boolean,
     isSmart: Boolean,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) = SmallButton(
     if (isSmart) MetrolistIcons.Rounded.AutoAwesome else MetrolistIcons.Rounded.Shuffle,
     stringResource(if (isSmart) Res.string.smart_shuffle else Res.string.shuffle),
     onClick,
+    modifier,
     isActive = isShuffled,
 )
 
 @Composable
 private fun RepeatButton(
     mode: Int,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) = SmallButton(
     if (mode == Player.REPEAT_MODE_ONE) MetrolistIcons.Rounded.RepeatOne else MetrolistIcons.Rounded.Repeat,
@@ -366,6 +410,7 @@ private fun RepeatButton(
         },
     ),
     onClick,
+    modifier,
     isActive = mode != Player.REPEAT_MODE_OFF,
 )
 
@@ -374,9 +419,10 @@ private fun SmallButton(
     icon: ImageVector,
     label: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     isActive: Boolean = false,
 ) {
-    IconButton(onClick) {
+    IconButton(onClick, modifier) {
         Icon(
             icon,
             label,

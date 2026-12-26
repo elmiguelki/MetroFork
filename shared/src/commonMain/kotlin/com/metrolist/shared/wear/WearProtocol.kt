@@ -20,6 +20,8 @@ object WearProtocol {
     const val CHANNEL_PREFIX = "/metrolist/v1/"
     const val LIBRARY_CHANGED_PATH = "/metrolist/library-changed"
     const val REVISION_KEY = "revision"
+    const val NOW_PLAYING_PATH = "/metrolist/now-playing"
+    const val SONG_KEY = "song"
     const val OP_SYNC = "sync"
     const val OP_SONG = "song"
     const val OP_REMOTE = "remote"
@@ -168,6 +170,17 @@ data class WearRemoteState(
     val isLiked: Boolean = false,
     val volume: Float = 0f,
     val dj: WearDjState = WearDjState(),
+    /** The current song and what follows it. Null when it did not change, or when the watch did not ask for it. */
+    val queue: List<WearQueueEntry>? = null,
+    /** How many commands of this channel the phone has run. */
+    val completedCommands: Int = 0,
+)
+
+@Serializable
+data class WearQueueEntry(
+    val key: Long,
+    val song: WearSong,
+    val isSuggestion: Boolean = false,
 )
 
 @Serializable
@@ -225,6 +238,10 @@ sealed interface WearRemoteCommand {
     data object ChangeDjTheme : WearRemoteCommand
 
     @Serializable
+    @SerialName("dj_stop")
+    data object StopDj : WearRemoteCommand
+
+    @Serializable
     @SerialName("dj_ask")
     data class AskDj(
         val request: String,
@@ -237,6 +254,24 @@ sealed interface WearRemoteCommand {
         val startIndex: Int = 0,
         val title: String? = null,
         val positionMs: Long = 0L,
+    ) : WearRemoteCommand
+
+    @Serializable
+    @SerialName("add")
+    data class AddToQueue(
+        val song: WearSong,
+        val playNext: Boolean = false,
+    ) : WearRemoteCommand
+
+    /** Adds the queue to the states of this channel. */
+    @Serializable
+    @SerialName("show_queue")
+    data object ShowQueue : WearRemoteCommand
+
+    @Serializable
+    @SerialName("skip_to")
+    data class SkipTo(
+        val key: Long,
     ) : WearRemoteCommand
 }
 

@@ -15,7 +15,6 @@ import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.material3.FilledTonalIconButton
 import androidx.wear.compose.material3.Icon
-import androidx.wear.compose.material3.IconButtonDefaults
 import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.SwitchButton
 import androidx.wear.compose.material3.Text
@@ -33,7 +32,6 @@ import com.metrolist.shared.generated.resources.search
 import com.metrolist.shared.generated.resources.song_count
 import com.metrolist.shared.generated.resources.wear_control_phone
 import com.metrolist.shared.generated.resources.wear_library_hint
-import com.metrolist.shared.generated.resources.wear_on_phone
 import com.metrolist.shared.generated.resources.wear_phone_unavailable
 import com.metrolist.shared.generated.resources.wear_sync_failed
 import com.metrolist.shared.generated.resources.wear_sync_now
@@ -77,22 +75,14 @@ fun HomeScreen(navigator: Navigator) {
         item(key = "actions") {
             Row(
                 // Any wider or higher and the outer buttons leave the round display.
-                Modifier.fillMaxWidth().transformedHeight(this, spec).padding(top = 8.dp),
+                Modifier.fillMaxWidth().transformedHeight(this, spec).padding(top = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
             ) {
                 Shortcut(MetrolistIcons.Filled.Search, stringResource(Res.string.search), navigator::search)
                 Shortcut(MetrolistIcons.Filled.Download, stringResource(Res.string.downloads), navigator::downloads)
                 Shortcut(MetrolistIcons.Filled.Devices, stringResource(Res.string.wear_control_phone), navigator::remote)
+                Shortcut(MetrolistIcons.Filled.Album, stringResource(Res.string.dj), navigator::dj)
             }
-        }
-        item(key = "dj") {
-            ListButton(
-                stringResource(Res.string.dj),
-                spec,
-                navigator::dj,
-                MetrolistIcons.Filled.Album,
-                secondary = stringResource(Res.string.wear_on_phone),
-            )
         }
         item(key = "library-header") { Header(stringResource(Res.string.library), spec) }
         if (view.playlists.isEmpty()) {
@@ -149,5 +139,5 @@ private fun Shortcut(
     label: String,
     onClick: () -> Unit,
 ) {
-    FilledTonalIconButton(onClick, Modifier.size(IconButtonDefaults.SmallButtonSize)) { Icon(icon, label) }
+    FilledTonalIconButton(onClick, Modifier.size(40.dp)) { Icon(icon, label) }
 }

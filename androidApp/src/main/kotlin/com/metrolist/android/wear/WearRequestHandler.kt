@@ -8,6 +8,7 @@ import com.metrolist.android.playback.forAudioDownload
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.db.entities.toSongItem
 import com.metrolist.shared.playback.djBlock
+import com.metrolist.shared.playback.isSmartShuffleQueueSource
 import com.metrolist.shared.playback.playbackAudioQuality
 import com.metrolist.shared.state.GlobalYouTubeRepository
 import com.metrolist.shared.state.SongLikeState
@@ -15,8 +16,10 @@ import com.metrolist.shared.wear.WearConnection
 import com.metrolist.shared.wear.WearDjState
 import com.metrolist.shared.wear.WearDjStatus
 import com.metrolist.shared.wear.WearProtocol
+import com.metrolist.shared.wear.WearQueueEntry
 import com.metrolist.shared.wear.WearRemoteCommand
 import com.metrolist.shared.wear.WearRemoteState
+import com.metrolist.shared.wear.WearSong
 import com.metrolist.shared.wear.WearSongRequest
 import com.metrolist.shared.wear.WearSongResponse
 import com.metrolist.shared.wear.WearSyncRequest
@@ -27,9 +30,15 @@ import com.metrolist.shared.youtube.extraction.models.toContentHints
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.scan
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
@@ -37,6 +46,8 @@ import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
 
 /** Answers one channel opened by the watch. It knows nothing about the transport that carries the channel. */
@@ -49,6 +60,24 @@ internal class WearRequestHandler(
 ) {
     val library = WearLibrarySource(database)
     private val edits = WearEditApplier(context, database)
+
+    /** The song that plays, or that was paused a short while ago. Null once another app plays instead. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val activeSong: Flow<WearSong?> =
+        combine(playerConnection.currentSong, playerConnection.isPlaying) { song, isPlaying -> song?.toWearSong() to isPlaying }
+            .distinctUntilChanged()
+            .scan(PlaybackActivity()) { previous, (song, isPlaying) ->
+                PlaybackActivity(song, isPlaying, wasActive = isPlaying || previous.wasActive)
+            }.transformLatest { activity ->
+                // Hides the short stops between songs, and gives another app time to start.
+                delay(PLAYBACK_CHANGE_DELAY_MS)
+                val isInterrupted = !activity.isPlaying && context.getSystemService(AudioManager::class.java).isMusicActive
+                emit(activity.song.takeIf { activity.wasActive && !isInterrupted })
+                if (!activity.isPlaying) {
+                    delay(PAUSED_ACTIVE_MS)
+                    emit(null)
+                }
+            }.distinctUntilChanged()
 
     @Volatile
     private var djStatus = WearDjStatus.READY
@@ -74,6 +103,12 @@ internal class WearRequestHandler(
             }
         }
     }
+
+    private data class PlaybackActivity(
+        val song: WearSong? = null,
+        val isPlaying: Boolean = false,
+        val wasActive: Boolean = false,
+    )
 
     private suspend fun sync(connection: WearConnection) {
         val request = connection.receive<WearSyncRequest>()
@@ -126,21 +161,31 @@ internal class WearRequestHandler(
     private suspend fun control(connection: WearConnection) {
         if (djStatus != WearDjStatus.WORKING) djStatus = WearDjStatus.READY
         withContext(Dispatchers.Main) { playerConnection.awaitConnected() }
+        val showsQueue = AtomicBoolean()
+        val completedCommands = AtomicInteger()
         coroutineScope {
             val updates =
                 launch {
                     var previous: WearRemoteState? = null
+                    var sentQueue: List<WearQueueEntry>? = null
                     while (isActive) {
-                        val state = withContext(Dispatchers.Main) { remoteState() }
-                        if (state != previous) connection.send(state)
+                        val state = withContext(Dispatchers.Main) { remoteState().copy(completedCommands = completedCommands.get()) }
+                        val queue = if (showsQueue.get()) withContext(Dispatchers.Main) { upcomingQueue() } else null
+                        if (state != previous || queue != sentQueue) connection.send(state.copy(queue = queue.takeIf { it != sentQueue }))
                         previous = state
+                        sentQueue = queue
                         delay(REMOTE_UPDATE_INTERVAL_MS)
                     }
                 }
             try {
                 while (isActive) {
                     val command = runInterruptible { connection.receive<WearRemoteCommand>() }
-                    withContext(Dispatchers.Main) { run(command) }
+                    if (command == WearRemoteCommand.ShowQueue) {
+                        showsQueue.set(true)
+                    } else {
+                        withContext(Dispatchers.Main) { run(command) }
+                    }
+                    completedCommands.incrementAndGet()
                 }
             } finally {
                 updates.cancel()
@@ -151,7 +196,7 @@ internal class WearRequestHandler(
     private fun remoteState(): WearRemoteState {
         val audio = context.getSystemService(AudioManager::class.java)
         val song = playerConnection.currentSong.value
-        val djBlock = song?.djBlock
+        val djBlock = playerConnection.queueState.value.djBlock
         return WearRemoteState(
             song = song?.toWearSong(),
             isPlaying = playerConnection.isPlaying.value,
@@ -164,6 +209,13 @@ internal class WearRequestHandler(
             volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC),
             dj = WearDjState(djBlock?.theme?.name, djBlock?.label, djStatus),
         )
+    }
+
+    private fun upcomingQueue(): List<WearQueueEntry> {
+        val queue = playerConnection.queueState.value
+        return queue.entries.drop(queue.currentIndex.coerceAtLeast(0)).take(MAX_QUEUE_ENTRIES).map {
+            WearQueueEntry(it.key, it.song.toWearSong(), isSuggestion = it.song.queueSourceTitle.isSmartShuffleQueueSource())
+        }
     }
 
     /** Runs outside the channel, so the DJ starts even when the watch turns its screen off. */
@@ -225,6 +277,10 @@ internal class WearRequestHandler(
                 playerConnection.changeDjTheme()
             }
 
+            WearRemoteCommand.StopDj -> {
+                playerConnection.stopDj()
+            }
+
             is WearRemoteCommand.AskDj -> {
                 runDj(WearDjStatus.NOTHING_FOUND) { playerConnection.askDj(command.request) }
             }
@@ -239,11 +295,26 @@ internal class WearRequestHandler(
                     if (command.positionMs > 0L) playerConnection.seekTo(command.positionMs)
                 }
             }
+
+            is WearRemoteCommand.AddToQueue -> {
+                playerConnection.addToQueue(listOf(command.song.toSongItem()), playNext = command.playNext)
+            }
+
+            is WearRemoteCommand.SkipTo -> {
+                playerConnection.skipToQueueEntry(command.key, backward = false)
+            }
+
+            WearRemoteCommand.ShowQueue -> {}
         }
     }
 
     private companion object {
         const val TAG = "WearRequestHandler"
+        const val PLAYBACK_CHANGE_DELAY_MS = 2_000L
+        const val PAUSED_ACTIVE_MS = 10 * 60_000L
         const val REMOTE_UPDATE_INTERVAL_MS = 1_000L
+
+        /** Keeps each change of song small enough for Bluetooth. */
+        const val MAX_QUEUE_ENTRIES = 100
     }
 }
