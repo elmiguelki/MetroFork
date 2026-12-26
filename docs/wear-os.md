@@ -37,14 +37,3 @@ The watch's DJ screen controls the [DJ](dj.md) on the phone over the remote chan
 The remote control's shuffle button runs the phone's own [smart shuffle](shuffle.md#smart-shuffle). For its own queue the watch uses the same `SmartShuffleRecommender` and the same places for the suggestions. `SmartShuffle` appends them to the player's timeline and sets a shuffle order that puts one after every third song. Radio queues, queues of 15 songs or fewer and a watch without a connection only have plain shuffle. Turning shuffle off or starting another queue removes the suggestions.
 
 The watch requests radios anonymously, without the phone's listening history, blocked artists or rejected suggestions.
-
-## Testing on emulators
-
-Pairing emulators needs a signed-in companion app. For work that does not concern the Data Layer itself, the debug builds replace it with a TCP connection between two emulators:
-
-```bash
-./gradlew :androidApp:assembleStandardDebug :wearApp:assembleDebug
-adb -s <phone> forward tcp:38910 tcp:38910
-```
-
-The watch emulator connects to the host at `10.0.2.2:38910`. Release builds contain neither side of this bridge.

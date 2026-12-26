@@ -132,9 +132,9 @@ internal class AndroidDjHost(
             launch {
                 try {
                     val result = say(text, locale)
-                    Timber.tag(TAG).d("Introduction in %s: %s", locale.toLanguageTag(), result)
                     if (result != AndroidDjVoice.Result.SPOKEN && !warnedAboutVoice) {
                         warnedAboutVoice = true
+                        Timber.tag(TAG).w("Introduction in %s failed: %s", locale.toLanguageTag(), result)
                         PlaybackSnackbarEvents.emit(context.getString(R.string.dj_no_voice, locale.displayLanguage))
                     }
                 } finally {

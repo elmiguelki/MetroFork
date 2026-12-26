@@ -24,10 +24,10 @@ import com.metrolist.wear.playback.PlaybackClient
 import com.metrolist.wear.playback.QueueStore
 import com.metrolist.wear.playback.SmartShuffle
 import com.metrolist.wear.playback.WatchSettings
+import com.metrolist.wear.sync.DataLayerPhoneLink
 import com.metrolist.wear.sync.PhoneLink
 import com.metrolist.wear.sync.PhoneRemote
 import com.metrolist.wear.sync.SyncManager
-import com.metrolist.wear.sync.platformPhoneLink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -86,7 +86,7 @@ private val wearModule =
     module {
         single { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
         single<TokenProvider> { NoTokenProvider }
-        single<PhoneLink> { platformPhoneLink(androidContext()) }
+        single<PhoneLink> { DataLayerPhoneLink(androidContext()) }
         single { LibraryStore(androidContext(), get()) }
         single { OfflineStore(androidContext(), get(), get()) }
         single { SyncManager(get(), get(), get(), get()) }
