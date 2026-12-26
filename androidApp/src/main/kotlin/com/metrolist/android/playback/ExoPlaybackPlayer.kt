@@ -1720,6 +1720,11 @@ class ExoPlaybackPlayer(
         return queue.isShuffled
     }
 
+    override fun insertSmartSuggestions(songs: List<SongItem>) {
+        queue.insertSmartSuggestions(songs)
+        cancelNextIfQueueTargetChanged()
+    }
+
     override fun restoreShuffleMode(enabled: Boolean) {
         queue.restoreShuffleMode(enabled)
         cancelNextIfQueueTargetChanged()

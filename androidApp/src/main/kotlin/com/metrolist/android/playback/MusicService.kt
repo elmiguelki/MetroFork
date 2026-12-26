@@ -527,6 +527,10 @@ class MusicService :
     private val carConnected = MutableStateFlow(false)
 
     val isQueueLoading: StateFlow<Boolean> get() = queueCoordinator.isQueueLoading
+    val smartShuffleEnabled: StateFlow<Boolean> get() = queueCoordinator.smartShuffleEnabled
+
+    fun enableSmartShuffle(): Boolean = queueCoordinator.enableSmartShuffle()
+
     val isReconnecting = MutableStateFlow(false)
     val isPlaybackLoading: StateFlow<Boolean> get() = queueCoordinator.isPlaybackLoading
     val queueTitle: StateFlow<String?> get() = queueCoordinator.queueTitle
@@ -1919,6 +1923,7 @@ class MusicService :
             if (castManager.state.value.isConnected) stopCastPlayback()
         }
         queueCoordinator.observeAutoLoadMore()
+        queueCoordinator.observeSmartShuffle()
         serviceScope.launch {
             combine(
                 player.currentPosition

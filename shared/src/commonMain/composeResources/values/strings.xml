@@ -3153,6 +3153,16 @@
 
     <!-- Translators: Label for general in the multiple app screens. -->
     <string name="general">General</string>
+    <!-- Translators: Shuffle mode that mixes suggested songs into the listener's own. Shown on the shuffle button and in the settings. -->
+    <string name="smart_shuffle">Smart shuffle</string>
+    <!-- Translators: Supporting text beneath the smart shuffle option in the settings. -->
+    <string name="smart_shuffle_desc">Tap shuffle again to mix in one suggested song for every three of yours. Needs a queue of more than 15 songs</string>
+    <!-- Translators: Accessibility label of the icon that marks a song added by smart shuffle in the queue. -->
+    <string name="smart_shuffle_suggestion">Suggested by smart shuffle</string>
+    <!-- Translators: Heading for the setting that makes shuffle avoid recently played songs. -->
+    <string name="fewer_shuffle_repeats">Fewer repeats</string>
+    <!-- Translators: Supporting text beneath the fewer repeats option in the settings. Turning it off makes shuffle fully random. -->
+    <string name="fewer_shuffle_repeats_desc">Shuffle plays songs you heard recently later on. Turn it off for a fully random order</string>
     <!-- Translators: Player setting for the original Metrolist shuffle behavior. -->
     <string name="legacy_shuffle">Legacy shuffle</string>
     <!-- Translators: Turning this setting off shuffles only upcoming songs. -->

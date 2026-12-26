@@ -27,10 +27,14 @@ import com.metrolist.shared.playback.MusicQueueSnapshot
 import com.metrolist.shared.playback.PlaybackSeekSource
 import com.metrolist.shared.playback.QUEUE_SOURCE_AUTO_MIX
 import com.metrolist.shared.playback.QUEUE_SOURCE_RECOMMENDED
+import com.metrolist.shared.playback.SmartShuffleRecommender
 import com.metrolist.shared.playback.fromPlaylist
+import com.metrolist.shared.playback.hasUpcomingSmartSuggestions
 import com.metrolist.shared.playback.isAutoMixQueueSource
+import com.metrolist.shared.playback.isLongEnoughForSmartShuffle
 import com.metrolist.shared.playback.isRecommendationGeneratedQueueSource
 import com.metrolist.shared.playback.isRecommendedQueueSource
+import com.metrolist.shared.playback.smartShuffleSlots
 import com.metrolist.shared.settings.BlockedContent
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.state.GlobalYouTubeRepository
@@ -72,6 +76,8 @@ internal class AndroidQueueCoordinator(
         private const val MAX_RADIO_CONTINUATION_PAGES = 10
         private const val MAX_RADIO_BOOTSTRAP_ATTEMPTS = 3
         private const val RADIO_BOOTSTRAP_RETRY_DELAY_MS = 1_000L
+        private const val SMART_SHUFFLE_SONGS_AHEAD = 30
+        private const val SMART_SHUFFLE_REFILL_SLOTS = 5
     }
 
     lateinit var transitions: AndroidQueueTransitions
@@ -127,6 +133,11 @@ internal class AndroidQueueCoordinator(
     private var playlistSkipJob: Job? = null
     private var playlistSkipEntryKey: Long? = null
     private var lastAutoLoadedSongId: String? = null
+    private val _smartShuffleEnabled = MutableStateFlow(false)
+    val smartShuffleEnabled: StateFlow<Boolean> = _smartShuffleEnabled.asStateFlow()
+    private var smartShuffleJob: Job? = null
+    private var smartShuffleRecommender = newSmartShuffleRecommender()
+    private var smartShuffleFailedEntryKey: Long? = null
 
     @Volatile
     var queueSessionId = 0L
@@ -340,6 +351,7 @@ internal class AndroidQueueCoordinator(
             player.restoreQueue(restoredQueue)
             pendingRestorePosition.restore(currentQueueEntryKey(), restoredPosition)
             _shuffleModeEnabled.value = player.isShuffleEnabled
+            _smartShuffleEnabled.value = player.isShuffleEnabled && restoredSongs.hasUpcomingSmartSuggestions(restoredQueue.currentIndex)
             _repeatMode.value = if (restoreModes) state.repeatMode else Player.REPEAT_MODE_OFF
             player.seekTo(restoredPosition, PlaybackSeekSource("queue_restore", mapOf("reason" to "saved_queue")))
             true
@@ -376,6 +388,9 @@ internal class AndroidQueueCoordinator(
         autoLoadMoreJob?.cancel()
         autoLoadMoreJob = null
         lastAutoLoadedSongId = null
+        smartShuffleJob?.cancel()
+        smartShuffleRecommender = newSmartShuffleRecommender()
+        smartShuffleFailedEntryKey = null
         transitions.cancelAndroidCrossfade()
         transitions.cancelNextTrackPreload()
         transitions.cancelSongCache()
@@ -1002,6 +1017,70 @@ internal class AndroidQueueCoordinator(
                 if (player.songQueue.value.isEmpty()) onQueueCleared() else onSave()
             }
         }
+    }
+
+    private fun newSmartShuffleRecommender() =
+        SmartShuffleRecommender { songId ->
+            try {
+                GlobalYouTubeRepository.instance.startRadioQueue(songId).songs
+            } catch (e: Exception) {
+                if (e !is CancellationException) Timber.tag(TAG).w("Failed to load smart shuffle radio type=%s", e::class.simpleName)
+                throw e
+            }
+        }
+
+    private fun canSuggestInShuffle(): Boolean =
+        Settings.shared.smartShuffleAvailable && !isExplicitRadioQueue && !AndroidDeviceConnect.manager.remote.isFollowing &&
+            !AndroidListenTogetherManager.isGuestPlaybackLocked && player.songQueue.value.isLongEnoughForSmartShuffle()
+
+    /** Moves on from plain shuffle. Returns false when this queue has no smart shuffle, so shuffle should turn off instead. */
+    fun enableSmartShuffle(): Boolean {
+        if (_smartShuffleEnabled.value || !player.isShuffleEnabled) return false
+        if (!canSuggestInShuffle() || !PlaybackNetworkStateStore.current.connected) return false
+        smartShuffleFailedEntryKey = null
+        _smartShuffleEnabled.value = true
+        return true
+    }
+
+    fun observeSmartShuffle() {
+        scope.launch {
+            combine(_smartShuffleEnabled, player.shuffleEnabled, player.queueState) { smart, shuffled, _ -> smart to shuffled }
+                .collect { (smart, shuffled) ->
+                    if (!smart) {
+                        smartShuffleJob?.cancel()
+                    } else if (!shuffled || !canSuggestInShuffle()) {
+                        _smartShuffleEnabled.value = false
+                    } else {
+                        extendSmartShuffle()
+                    }
+                }
+        }
+    }
+
+    private fun extendSmartShuffle() {
+        if (smartShuffleJob?.isActive == true || !PlaybackNetworkStateStore.current.connected) return
+        val queue = player.queueState.value
+        val songs = player.songQueue.value
+        val entryKey = queue.entries.getOrNull(queue.currentIndex)?.key ?: return
+        if (smartShuffleFailedEntryKey == entryKey) return
+        val slots = smartShuffleSlots(songs, queue.currentIndex, SMART_SHUFFLE_SONGS_AHEAD).size
+        if (slots == 0 || (slots < SMART_SHUFFLE_REFILL_SLOTS && songs.hasUpcomingSmartSuggestions(queue.currentIndex))) return
+        val sessionId = queueSessionId
+        smartShuffleJob =
+            scope.launch {
+                val rejected = Settings.shared.rejectedSmartSuggestions().toSet()
+                val suggestions =
+                    withContext(Dispatchers.IO) {
+                        smartShuffleRecommender.suggest(songs, queue.currentIndex, slots) { it.id !in rejected && !isSongBlocked(it) }
+                    }
+                if (sessionId != queueSessionId || !_smartShuffleEnabled.value) return@launch
+                // Retry with the next song instead of on every queue change.
+                smartShuffleFailedEntryKey = entryKey
+                if (suggestions.isEmpty()) return@launch
+                player.insertSmartSuggestions(suggestions)
+                queuedSongIds.addAll(suggestions.map(SongItem::id))
+                onSave()
+            }
     }
 
     fun observeAutoLoadMore() {

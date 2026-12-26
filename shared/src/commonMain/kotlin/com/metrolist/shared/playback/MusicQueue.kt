@@ -440,6 +440,7 @@ class MusicQueue {
         if (displayedEntries.isEmpty()) return
         if (isShuffled && legacyShuffle) {
             val current = displayedEntries.getOrNull(_currentIndex.value)
+            originalEntries = originalEntries.filterNot { it !== current && it.song.queueSourceTitle.isSmartShuffleQueueSource() }
             displayedEntries = originalEntries
             isShuffled = false
             publishItems(displayedEntries.indexOf(current))
@@ -458,12 +459,31 @@ class MusicQueue {
             prefix +
             if (isShuffled) {
                 val (recommendations, explicit) = upcoming.partition { it.song.queueSourceTitle.isRecommendationGeneratedQueueSource() }
-                explicit.shuffled() + recommendations
+                explicit.shuffledForListening { it.song } + recommendations
             } else {
-                upcoming
+                upcoming.filterNot { it.song.queueSourceTitle.isSmartShuffleQueueSource() }
             }
         if (!isShuffled) originalEntries = displayedEntries
         publishItems(prefix.lastIndex)
+    }
+
+    /** Mixes suggestions into the upcoming songs, ahead of the same songs recommended later on. Turning shuffle off takes the unplayed ones out again. */
+    fun insertSmartSuggestions(songs: List<SongItem>) {
+        if (!isShuffled) return
+        val entries = songs.filterNot { it.isUnavailable }.map { Entry(nextEntryKey++, it) }
+        val placed = smartShuffleSlots(_items.value, _currentIndex.value).zip(entries)
+        if (placed.isEmpty()) return
+        displayedEntries = displayedEntries.toMutableList().apply { placed.asReversed().forEach { (index, entry) -> add(index, entry) } }
+        originalEntries = originalEntries + placed.map { it.second }
+        val placedIds = placed.mapTo(mutableSetOf()) { it.second.song.id }
+        val repeated =
+            displayedEntries
+                .drop(_currentIndex.value + 1)
+                .filter { it.song.id in placedIds && it.song.queueSourceTitle.isRecommendationGeneratedQueueSource() }
+                .toSet()
+        displayedEntries = displayedEntries - repeated
+        originalEntries = originalEntries - repeated
+        publishItems()
     }
 
     private fun publishItems(index: Int = _currentIndex.value) {

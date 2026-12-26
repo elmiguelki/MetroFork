@@ -300,6 +300,20 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
         }
         group("queue", stringResource(Res.string.queue)) {
             switch(
+                id = "fewerShuffleRepeats",
+                title = stringResource(Res.string.fewer_shuffle_repeats),
+                description = stringResource(Res.string.fewer_shuffle_repeats_desc),
+                checked = settings.fewerShuffleRepeats,
+            ) { settings.fewerShuffleRepeats = it }
+            if (host.platform == SettingsPlatform.ANDROID) {
+                switch(
+                    id = "smartShuffle",
+                    title = stringResource(Res.string.smart_shuffle),
+                    description = stringResource(Res.string.smart_shuffle_desc),
+                    checked = settings.smartShuffleAvailable,
+                ) { settings.smartShuffleAvailable = it }
+            }
+            switch(
                 id = "legacyShuffle",
                 title = stringResource(Res.string.legacy_shuffle),
                 description = stringResource(Res.string.legacy_shuffle_desc),

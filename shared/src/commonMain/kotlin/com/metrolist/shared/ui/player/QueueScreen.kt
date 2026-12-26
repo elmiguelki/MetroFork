@@ -154,7 +154,7 @@ import com.metrolist.shared.generated.resources.repeat_mode_one
 import com.metrolist.shared.generated.resources.saved_to_library
 import com.metrolist.shared.generated.resources.select_all
 import com.metrolist.shared.generated.resources.select_track_by_artist
-import com.metrolist.shared.generated.resources.shuffle
+import com.metrolist.shared.generated.resources.smart_shuffle_suggestion
 import com.metrolist.shared.generated.resources.suggested_tracks
 import com.metrolist.shared.generated.resources.undo
 import com.metrolist.shared.generated.resources.unlock_queue
@@ -164,6 +164,7 @@ import com.metrolist.shared.model.moveSelection
 import com.metrolist.shared.playback.LocalPlayerSession
 import com.metrolist.shared.playback.QueueRemoval
 import com.metrolist.shared.playback.SleepTimerState
+import com.metrolist.shared.playback.isSmartShuffleQueueSource
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.components.AiBadge
@@ -179,6 +180,7 @@ import com.metrolist.shared.ui.components.currentSongSemantics
 import com.metrolist.shared.ui.components.images.AsyncImage
 import com.metrolist.shared.ui.components.isAiLabeled
 import com.metrolist.shared.ui.components.rememberArtworkShapeRotation
+import com.metrolist.shared.ui.components.shuffleIcon
 import com.metrolist.shared.ui.components.squareArtworkSlot
 import com.metrolist.shared.ui.haptics.HapticEvent
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
@@ -296,6 +298,7 @@ data class QueueTrack(
     val isSaved: Boolean,
     val isDownloaded: Boolean = false,
     val isSuggested: Boolean = false,
+    val isSmartSuggestion: Boolean = false,
     val canRemove: Boolean = true,
     val queueIndex: Int = -1,
     val entryKey: Long = -1L,
@@ -322,6 +325,7 @@ internal fun prepareQueueTracks(
             isSaved = item.isSaved,
             isDownloaded = item.id in downloadedSongIds,
             isSuggested = item.isSuggested,
+            isSmartSuggestion = item.song?.queueSourceTitle.isSmartShuffleQueueSource(),
             canRemove = entryKey >= 0,
             queueIndex = index,
             entryKey = entryKey,
@@ -1120,9 +1124,10 @@ private fun QueueBottomToolbar(
                         modifier = Modifier.size(48.dp).tvFocusHighlight(CircleShape, scale = 1f),
                         shapes = IconButtonDefaults.shapes(),
                     ) {
+                        val (shuffleIcon, shuffleLabel) = shuffleIcon()
                         Icon(
-                            imageVector = MetrolistIcons.Rounded.Shuffle,
-                            contentDescription = stringResource(Res.string.shuffle),
+                            imageVector = shuffleIcon,
+                            contentDescription = shuffleLabel,
                             tint = if (isShuffleOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                         )
                     }
@@ -1639,6 +1644,7 @@ private fun TrackItem(
                     MetadataIcons(track = track, aiLabeled = aiLabeled)
                     if (
                         aiLabeled ||
+                        track.isSmartSuggestion ||
                         track.isLiked ||
                         track.isExplicit ||
                         track.isSaved ||
@@ -1705,6 +1711,14 @@ private fun MetadataIcons(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(1.3.dp),
     ) {
+        if (track.isSmartSuggestion) {
+            Icon(
+                imageVector = MetrolistIcons.Rounded.AutoAwesome,
+                contentDescription = stringResource(Res.string.smart_shuffle_suggestion),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(13.dp),
+            )
+        }
         if (aiLabeled) AiBadge()
         if (track.isLiked) {
             Icon(

@@ -45,6 +45,7 @@ import com.metrolist.shared.playback.ffmpeg.DirectPlaybackCache
 import com.metrolist.shared.playback.fromPlaylist
 import com.metrolist.shared.playback.isRecommendationGeneratedQueueSource
 import com.metrolist.shared.playback.isRecommendedQueueSource
+import com.metrolist.shared.playback.isSmartShuffleQueueSource
 import com.metrolist.shared.playback.shouldPlayAfterSongChange
 import com.metrolist.shared.settings.MusicVideoQuality
 import com.metrolist.shared.settings.ResumeOnOpenMode
@@ -275,6 +276,8 @@ class PlayerConnection(
 
     private val _shuffleModeEnabled = MutableStateFlow(false)
     override val shuffleModeEnabled: StateFlow<Boolean> = _shuffleModeEnabled.asStateFlow()
+    private val _smartShuffleEnabled = MutableStateFlow(false)
+    override val smartShuffleEnabled: StateFlow<Boolean> = _smartShuffleEnabled.asStateFlow()
 
     private val _repeatMode = MutableStateFlow(0)
     override val repeatMode: StateFlow<Int> = _repeatMode.asStateFlow()
@@ -700,6 +703,9 @@ class PlayerConnection(
         }
         scope.launch {
             service.shuffleModeEnabled.collect { _shuffleModeEnabled.value = it }
+        }
+        scope.launch {
+            service.smartShuffleEnabled.collect { _smartShuffleEnabled.value = it }
         }
         scope.launch {
             player.playbackStateFlow.collect {
@@ -1530,6 +1536,7 @@ class PlayerConnection(
             return
         }
         val service = musicService
+        if (service?.enableSmartShuffle() == true) return
         _shuffleModeEnabled.value =
             if (service != null) {
                 val enabled = !service.player.isShuffleEnabled
@@ -1714,8 +1721,14 @@ class PlayerConnection(
     override fun removeQueueEntries(entryKeys: Set<Long>): QueueRemoval? {
         val player = musicService?.player ?: return null
         val indices = queueEntryIndices(player.queueState.value, entryKeys) ?: return null
-        return removeQueueItems(indices, player.queueSnapshot())
+        return removeQueueItems(indices, player.queueSnapshot())?.also { it.rejectSmartSuggestions(true) }
     }
+
+    private fun QueueRemoval.rejectSmartSuggestions(rejected: Boolean) =
+        Settings.shared.setSmartSuggestionsRejected(
+            items.filter { it.song.queueSourceTitle.isSmartShuffleQueueSource() }.mapTo(mutableSetOf()) { it.song.id },
+            rejected,
+        )
 
     fun removeQueueItems(
         indices: Set<Int>,
@@ -1790,6 +1803,7 @@ class PlayerConnection(
         }
         if (AndroidListenTogetherManager.isGuestPlaybackLocked) return
         removals.asReversed().forEach(player::restoreQueueItems)
+        removals.forEach { it.rejectSmartSuggestions(false) }
     }
 
     fun moveQueueItem(

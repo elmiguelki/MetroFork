@@ -48,7 +48,6 @@ import androidx.compose.ui.unit.times
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.loading
 import com.metrolist.shared.generated.resources.repeat
-import com.metrolist.shared.generated.resources.shuffle
 import com.metrolist.shared.model.RepeatMode
 import com.metrolist.shared.ui.haptics.HapticEvent
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
@@ -143,6 +142,7 @@ fun VintagePlayerControls(
             val primaryButtonModifier = if (hasSecondaryControls) Modifier.weight(1f, fill = false) else Modifier
 
             if (onShuffleClick != null) {
+                val (shuffleIcon, shuffleLabel) = shuffleIcon()
                 IconToggleButton(
                     checked = isShuffled,
                     onCheckedChange = { onShuffleClick() },
@@ -156,8 +156,8 @@ fun VintagePlayerControls(
                     shapes = IconButtonDefaults.toggleableShapes(),
                 ) {
                     Icon(
-                        imageVector = MetrolistIcons.Rounded.Shuffle,
-                        contentDescription = stringResource(Res.string.shuffle),
+                        imageVector = shuffleIcon,
+                        contentDescription = shuffleLabel,
                         modifier = Modifier.size(24.dp),
                     )
                 }

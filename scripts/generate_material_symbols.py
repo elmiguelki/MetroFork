@@ -42,7 +42,7 @@ ALIASES = {
     "Downloaded": "download_for_offline",
 }
 # These Rounded entries already use solid glyphs, despite the family name.
-ROUNDED_FILLED = {"Favorite", "Lock", "LockOpen", "Mic", "Pause", "PlayArrow", "SkipNext", "SkipPrevious"}
+ROUNDED_FILLED = {"AutoAwesome", "Favorite", "Lock", "LockOpen", "Mic", "Pause", "PlayArrow", "SkipNext", "SkipPrevious"}
 ENTRY_RE = re.compile(r'name = "([^"]+)",\s*pathData = "([^"]+)"')
 TASKBAR_ICONS = {"previous": "skip_previous", "play": "play_arrow", "pause": "pause", "next": "skip_next"}
 

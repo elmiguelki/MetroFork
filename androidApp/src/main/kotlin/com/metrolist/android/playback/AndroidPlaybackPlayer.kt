@@ -221,6 +221,8 @@ interface AndroidPlaybackPlayer {
 
     fun toggleShuffle(preserveHistory: Boolean = true): Boolean
 
+    fun insertSmartSuggestions(songs: List<SongItem>)
+
     fun restoreShuffleMode(enabled: Boolean)
 
     fun setRepeatOne(enabled: Boolean)
