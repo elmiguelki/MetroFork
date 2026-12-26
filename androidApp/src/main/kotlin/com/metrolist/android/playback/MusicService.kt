@@ -87,6 +87,7 @@ import com.metrolist.innertubex.extraction.TokenProvider
 import com.metrolist.innertubex.extraction.strategy.PlaybackClientCatalog
 import com.metrolist.shared.BuildConfig
 import com.metrolist.shared.api.PlaylistPage
+import com.metrolist.shared.api.lyrics.LyricsTranslationClient
 import com.metrolist.shared.api.musicvideo.MusicVideoResolver
 import com.metrolist.shared.cast.CAST_TEMPORARY_FILE_PROFILE
 import com.metrolist.shared.cast.CastConnectionStatus
@@ -409,6 +410,7 @@ class MusicService :
     private val audioCacheManager: AudioCacheManager by inject()
     private val musicVideoResolver: MusicVideoResolver by inject()
     private val database: MusicDatabase by inject()
+    private val djCommentator: LyricsTranslationClient by inject()
     private val widgetManager: MetrolistWidgetManager by inject()
 
     lateinit var player: AndroidPlaybackPlayer
@@ -1965,6 +1967,7 @@ class MusicService :
         queueCoordinator.observeAutoLoadMore()
         queueCoordinator.observeSmartShuffle()
         djSession.observe()
+        djHost.observe()
         serviceScope.launch {
             combine(
                 player.currentPosition
@@ -3839,8 +3842,14 @@ class MusicService :
         }
     }
 
+    private val djHost by lazy {
+        AndroidDjHost(serviceScope, this, player, djCommentator) {
+            !castManager.state.value.isConnected && !AndroidDeviceConnect.manager.remote.isFollowing
+        }
+    }
+
     internal val djSession by lazy {
-        AndroidDjSession(serviceScope, player, queueCoordinator, AndroidDjLibrary(database.dao())) { songs ->
+        AndroidDjSession(serviceScope, player, queueCoordinator, AndroidDjLibrary(database.dao()), djHost) { songs ->
             if (Automix.isSupported) mixingAnalysis.enqueue(DJ_QUEUE_ORIGIN, songs)
         }
     }
@@ -4122,6 +4131,7 @@ class MusicService :
         AndroidDeviceConnect.manager.remote.detach(syncPlayback.port)
         castManager.closeImmediately()
         serviceScope.cancel()
+        djHost.release()
     }
 
     private data class PlaybackFetchResult(

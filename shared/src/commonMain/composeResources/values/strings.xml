@@ -3191,6 +3191,34 @@
     <string name="dj_mix">Mix in DJ sessions</string>
     <!-- Translators: Supporting text beneath the setting that blends the songs of a DJ session. -->
     <string name="dj_mix_desc">Beat-match and blend the songs the DJ plays</string>
+    <!-- Translators: Setting that makes the DJ present the songs aloud. -->
+    <string name="dj_voice">DJ voice</string>
+    <!-- Translators: Supporting text beneath the DJ voice setting. -->
+    <string name="dj_voice_desc">Hear what comes next, read by your phone's text-to-speech voice</string>
+    <!-- Translators: Setting that lets an AI model write what the DJ says. -->
+    <string name="dj_ai">AI commentary</string>
+    <!-- Translators: Supporting text beneath the AI commentary setting. "AI lyrics translation" is the section in the lyrics settings. -->
+    <string name="dj_ai_desc">Uses the service from AI lyrics translation, which receives the titles and artists of the songs</string>
+    <!-- Translators: Supporting text beneath the AI commentary setting while no AI model is set up. "AI lyrics translation" is the section in the lyrics settings. -->
+    <string name="dj_ai_setup_needed">Set up an AI model in AI lyrics translation first</string>
+    <!-- Translators: Message when the phone has no text-to-speech voice for the DJ. %1$s is a language. -->
+    <string name="dj_no_voice">The DJ has no voice for %1$s. Add one in your phone's text-to-speech settings</string>
+    <!-- Translators: NOT shown to anyone. Write the BCP 47 code of YOUR language, such as es or pt-BR, once you have translated every dj_say_ string below. It selects the voice that reads them. -->
+    <string name="dj_speech_language">en</string>
+    <!-- Translators: Read aloud, not shown. The DJ greets the listener at the start of a session. Another dj_say_ sentence follows it. -->
+    <string name="dj_say_welcome">Hi, it's your DJ.</string>
+    <!-- Translators: Read aloud, not shown. The DJ presents songs the listener plays often. %1$s is the title of the first song, %2$s its artist. -->
+    <string name="dj_say_favorites">Here are some of your favorites, starting with %1$s, by %2$s.</string>
+    <!-- Translators: Read aloud, not shown. The DJ presents songs the listener has not played lately. %1$s is the title of the first song, %2$s its artist. -->
+    <string name="dj_say_forgotten">You haven't played these in a while. This is %1$s, by %2$s.</string>
+    <!-- Translators: Read aloud, not shown. The DJ presents songs the listener has never played. %1$s is the title of the first song, %2$s its artist. -->
+    <string name="dj_say_discovery">Time for something new. This is %1$s, by %2$s.</string>
+    <!-- Translators: Read aloud, not shown. The DJ presents songs of one mood or genre. %1$s is the title of the first song, %2$s its artist, %3$s the mood, such as Party. -->
+    <string name="dj_say_mood">Changing the mood to %3$s, with %1$s, by %2$s.</string>
+    <!-- Translators: Read aloud, not shown. The DJ presents songs by one artist. %1$s is the title of the first song, %2$s the artist. -->
+    <string name="dj_say_artist">A few songs by %2$s now. We start with %1$s.</string>
+    <!-- Translators: Read aloud, not shown. The DJ presents songs from one decade. %1$s is the title of the first song, %2$s its artist, %3$s the first year of the decade, such as 1980. -->
+    <string name="dj_say_decade">Back to the %3$ss, with %1$s, by %2$s.</string>
     <!-- Translators: Heading for the setting that makes shuffle avoid recently played songs. -->
     <string name="fewer_shuffle_repeats">Fewer repeats</string>
     <!-- Translators: Supporting text beneath the fewer repeats option in the settings. Turning it off makes shuffle fully random. -->

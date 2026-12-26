@@ -113,6 +113,9 @@ interface AndroidPlaybackPlayer {
 
     fun setSleepTimerGain(gain: Float)
 
+    /** Lowers the music while the DJ talks. */
+    fun setSpeechGain(gain: Float)
+
     fun applyAudioPreferences()
 
     fun setTransitionVolume(level: Float)

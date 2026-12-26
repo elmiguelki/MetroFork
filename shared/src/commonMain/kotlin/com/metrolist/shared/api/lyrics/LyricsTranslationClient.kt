@@ -8,6 +8,10 @@ package com.metrolist.shared.api.lyrics
 import com.metrolist.shared.api.lyrics.romanizer.LyricsRomanizer
 import com.metrolist.shared.network.ExpectedHttpFailureStatusCodes
 import com.metrolist.shared.network.createHttpClient
+import com.metrolist.shared.playback.DJ_COMMENTARY_SYSTEM_PROMPT
+import com.metrolist.shared.playback.DjIntroduction
+import com.metrolist.shared.playback.cleanDjCommentary
+import com.metrolist.shared.playback.commentaryPrompt
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.state.GlobalYouTube
 import com.metrolist.shared.utils.systemCountryCode
@@ -91,6 +95,31 @@ class LyricsTranslationClient(
             onModelSelected = { verifiedModel = it },
         ).map { verifiedModel }
     }
+
+    /** Writes what the DJ says about [introduction] with the selected AI service. */
+    suspend fun writeDjCommentary(
+        introduction: DjIntroduction,
+        language: String,
+    ): Result<String> =
+        runCatchingCancellable {
+            val (provider, apiKey, baseUrl) = Settings.shared.lyricsAiConnection()
+            val model = Settings.shared.lyricsAiModel
+            val content =
+                requestStructuredAi(
+                    provider = provider,
+                    apiKey = apiKey,
+                    baseUrl = baseUrl,
+                    model = model.ifBlank { AiProviderPresets.find(provider)?.defaultModel.orEmpty() },
+                    systemPrompt = DJ_COMMENTARY_SYSTEM_PROMPT,
+                    userPrompt = introduction.commentaryPrompt(language),
+                    schemaName = "dj_commentary",
+                    schema = lyricsLinesSchema(),
+                    maxTokens = 2048,
+                    temperature = 0.8,
+                ).getOrThrow()
+            parseJsonLinePayload(content, 1)?.single()?.let(::cleanDjCommentary)
+                ?: throw LyricsTranslationException(LyricsTranslationFailure.INVALID_RESPONSE, "AI response did not contain a line to say")
+        }
 
     private suspend fun validateAiCredentials(
         provider: String,

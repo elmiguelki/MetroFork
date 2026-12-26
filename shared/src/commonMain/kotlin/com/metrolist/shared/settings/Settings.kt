@@ -545,6 +545,8 @@ class Settings(
     var fewerShuffleRepeats by preference(true)
     var smartShuffleAvailable by preference(true)
     var djMixesSongs by preference(true)
+    var djSpeaks by preference(false)
+    var djUsesAi by preference(false)
     var rejectedSmartSuggestionsJson by preference("[]")
 
     fun rejectedSmartSuggestions(): List<String> =
@@ -760,6 +762,10 @@ class Settings(
                         AiProviderPresets.find(lyricsAiProvider)?.keyless == true
                 }
             }
+
+    /** The selected translation service is an AI model that can also write other text. */
+    val hasAiCredentials: Boolean
+        get() = hasLyricsAiCredentials && AiProviderPresets.find(lyricsAiProvider)?.isAi == true
 
     /** Hidden translations look like a broken switch, so turning translation on also shows them. */
     fun turnOnLyricsTranslation() {

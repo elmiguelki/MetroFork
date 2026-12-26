@@ -29,6 +29,7 @@ internal class AndroidDjSession(
     private val player: AndroidPlaybackPlayer,
     private val queue: AndroidQueueCoordinator,
     private val library: DjLibrary,
+    private val host: AndroidDjHost,
     private val analyze: (List<SongItem>) -> Unit,
 ) {
     private var planner = newPlanner()
@@ -53,6 +54,7 @@ internal class AndroidDjSession(
         if (songs.isNullOrEmpty()) return false
         if (!isCurrent() || !queue.playDj(songs)) return true
         reset(opener)
+        host.prepare(songs, previous = null, opensSession = true)
         analyze(songs)
         planNext()
         return true
@@ -70,7 +72,10 @@ internal class AndroidDjSession(
                     ?.let { planner.onThemeRejected(it.theme) }
                 val songs = queue.withQueueLoading { nextSongs(player.currentSong.value, playedSongs()) }
                 if (songs.isEmpty() || sessionId != queue.queueSessionId || !canPlan()) return@launch
-                switchedFrom = player.currentSong.value
+                val previous = player.currentSong.value
+                switchedFrom = previous
+                host.clear()
+                host.prepare(songs, previous)
                 queue.switchDjSongs(songs)
                 analyze(songs)
                 planNext()
@@ -122,12 +127,14 @@ internal class AndroidDjSession(
         val sessionId = queue.queueSessionId
         extension =
             scope.launch {
-                val songs = nextSongs(player.songQueue.value.lastOrNull(), player.songQueue.value)
+                val previous = player.songQueue.value.lastOrNull()
+                val songs = nextSongs(previous, player.songQueue.value)
                 if (sessionId != queue.queueSessionId || !canPlan()) return@launch
                 // Retry with the next song instead of on every queue change.
                 failedEntryKey = current.key.takeIf { songs.isEmpty() }
                 if (songs.isEmpty()) return@launch
                 queue.appendDjSongs(songs)
+                host.prepare(songs, previous)
                 analyze(songs)
                 planNext()
             }
@@ -139,6 +146,7 @@ internal class AndroidDjSession(
     }
 
     private fun reset(newPlanner: DjPlanner) {
+        host.clear()
         planned?.cancel()
         planned = null
         extension?.cancel()

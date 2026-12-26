@@ -20,6 +20,15 @@ The queue uses `DJ_QUEUE_ORIGIN` where a mixed playlist would use its id. The or
 
 "Mix in DJ sessions" in the playback settings turns blending off without changing the songs.
 
+## Voice
+
+"DJ voice" in the playback settings is off by default. `AndroidDjHost` presents each block over the start of its first song, with the text-to-speech engine and voice chosen in the system settings. `setSpeechGain` lowers the music to 30% while the voice talks. Pausing or changing the song stops it. It is silent while casting or following another device, because the voice only exists on the phone.
+
+The words come from one of two places:
+
+- **App strings.** The `dj_say_*` strings are read with the voice for `dj_speech_language`, which each translation sets to its own code. Until a language translates them, they are read in English with an English voice.
+- **AI commentary.** This separate setting asks the service selected for AI translation of lyrics to write the line in the app's language. It sends the block's theme and the titles, artists and years of its songs and of the song before them. The request starts when the block is queued. If there is no answer about twelve seconds into the song, the DJ uses the app strings.
+
 ## Limits
 
 Sessions start only on Android phones and tablets. Desktop, iOS and the watch app do not have the DJ.

@@ -823,6 +823,7 @@ class ExoPlaybackPlayer(
     private var liveSessionAccumulatedMs = 0L
 
     private var sleepTimerGain = 1f
+    private var speechGain = 1f
     private var transitionGain = 1f
     private var nextTransitionGain = 0f
 
@@ -1469,6 +1470,11 @@ class ExoPlaybackPlayer(
 
     override fun setSleepTimerGain(gain: Float) {
         sleepTimerGain = gain.coerceIn(0f, 1f)
+        applyPlaybackGains()
+    }
+
+    override fun setSpeechGain(gain: Float) {
+        speechGain = gain.coerceIn(0f, 1f)
         applyPlaybackGains()
     }
 
@@ -2526,7 +2532,7 @@ class ExoPlaybackPlayer(
         player.volume =
             playbackOutputGain(
                 effectivePlaybackVolume(_volume.value, audioOutputEnabled),
-                sleepTimerGain,
+                sleepTimerGain * speechGain,
                 if (tracker.fade == null) gain else 1f,
                 if (spliceProcessors[player]?.mixing == true) 1f else resource.normalizationGain().coerceAtMost(1f),
             )
