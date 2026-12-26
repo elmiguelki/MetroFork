@@ -13,6 +13,8 @@ data class SavedQueue(
     val positionMs: Long = 0L,
     val repeatMode: Int = 0,
     val isShuffled: Boolean = false,
+    val shuffledOrder: List<Int> = emptyList(),
+    val suggestedIds: Set<String> = emptySet(),
 )
 
 class QueueStore(

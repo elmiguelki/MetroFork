@@ -161,6 +161,7 @@ data class WearRemoteState(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val isShuffled: Boolean = false,
+    val isSmartShuffled: Boolean = false,
     val repeatMode: Int = 0,
     val isLiked: Boolean = false,
     val volume: Float = 0f,

@@ -36,7 +36,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.Player
-import androidx.wear.compose.foundation.lazy.itemsIndexed
+import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
 import androidx.wear.compose.material3.CircularProgressIndicator
 import androidx.wear.compose.material3.FilledIconButton
@@ -61,6 +61,7 @@ import com.metrolist.shared.generated.resources.repeat_mode_all
 import com.metrolist.shared.generated.resources.repeat_mode_off
 import com.metrolist.shared.generated.resources.repeat_mode_one
 import com.metrolist.shared.generated.resources.shuffle
+import com.metrolist.shared.generated.resources.smart_shuffle
 import com.metrolist.shared.generated.resources.unlike
 import com.metrolist.shared.generated.resources.volume
 import com.metrolist.shared.generated.resources.wear_connect_headphones
@@ -153,7 +154,7 @@ fun RemoteScreen() {
         onVolume = { direction -> remote.send(WearRemoteCommand.SetVolume((current.volume + direction * 0.07f).coerceIn(0f, 1f))) },
     ) {
         LikeButton(current.isLiked) { remote.send(WearRemoteCommand.ToggleLike) }
-        ShuffleButton(current.isShuffled) { remote.send(WearRemoteCommand.ToggleShuffle) }
+        ShuffleButton(current.isShuffled, current.isSmartShuffled) { remote.send(WearRemoteCommand.ToggleShuffle) }
         RepeatButton(current.repeatMode) { remote.send(WearRemoteCommand.CycleRepeat) }
     }
 }
@@ -167,15 +168,17 @@ fun QueueScreen(navigator: Navigator) {
         item(key = "header") { Header(stringResource(Res.string.queue), spec) }
         item(key = "modes") {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-                ShuffleButton(state.isShuffled, player::toggleShuffle)
+                ShuffleButton(state.isShuffled, state.isSmartShuffled, player::toggleShuffle)
                 RepeatButton(state.repeatMode, player::cycleRepeat)
                 SmallButton(MetrolistIcons.AutoMirrored.Filled.VolumeUp, stringResource(Res.string.volume), { showVolume(context) })
             }
         }
-        itemsIndexed(state.queue) { index, song ->
+        items(state.playOrder) { index ->
+            val song = state.queue.getOrNull(index) ?: return@items
+            val suggestion = if (song.id in state.suggestedIds) stringResource(Res.string.smart_shuffle) else null
             MediaButton(
                 song.title,
-                song.subtitle(),
+                listOfNotNull(suggestion, song.subtitle()).joinToString(" • "),
                 song.thumbnail,
                 spec,
                 onClick = {
@@ -327,8 +330,14 @@ private fun LikeButton(
 @Composable
 private fun ShuffleButton(
     isShuffled: Boolean,
+    isSmart: Boolean,
     onClick: () -> Unit,
-) = SmallButton(MetrolistIcons.Rounded.Shuffle, stringResource(Res.string.shuffle), onClick, isActive = isShuffled)
+) = SmallButton(
+    if (isSmart) MetrolistIcons.Rounded.AutoAwesome else MetrolistIcons.Rounded.Shuffle,
+    stringResource(if (isSmart) Res.string.smart_shuffle else Res.string.shuffle),
+    onClick,
+    isActive = isShuffled,
+)
 
 @Composable
 private fun RepeatButton(

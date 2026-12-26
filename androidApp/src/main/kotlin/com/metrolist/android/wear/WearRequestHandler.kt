@@ -149,6 +149,7 @@ internal class WearRequestHandler(
             positionMs = playerConnection.currentPositionMs(),
             durationMs = playerConnection.duration.value.coerceAtLeast(0L),
             isShuffled = playerConnection.shuffleModeEnabled.value,
+            isSmartShuffled = playerConnection.smartShuffleEnabled.value,
             repeatMode = playerConnection.repeatMode.value,
             isLiked = song != null && SongLikeState.isLiked(song.id),
             volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC),

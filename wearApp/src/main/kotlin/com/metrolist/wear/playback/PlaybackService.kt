@@ -40,9 +40,11 @@ class PlaybackService : MediaSessionService() {
     private val library by inject<LibraryStore>()
     private val settings by inject<WatchSettings>()
     private val queueStore by inject<QueueStore>()
+    private val smartShuffle by inject<SmartShuffle>()
     private val applicationScope by inject<CoroutineScope>()
     private val scope = MainScope()
     private lateinit var session: MediaSession
+    private val exoPlayer get() = session.player as ExoPlayer
 
     override fun onCreate() {
         super.onCreate()
@@ -63,6 +65,9 @@ class PlaybackService : MediaSessionService() {
         setMediaNotificationProvider(NotificationProvider())
         scope.launch {
             settings.useSpeaker.drop(1).collect { replacePlayer() }
+        }
+        scope.launch {
+            smartShuffle.state.collect { if (it.isEnabled) smartShuffle.extend(exoPlayer) }
         }
     }
 
@@ -104,6 +109,7 @@ class PlaybackService : MediaSessionService() {
         val items = List(previous.mediaItemCount, previous::getMediaItemAt)
         next.setMediaItems(items, previous.currentMediaItemIndex, previous.currentPosition)
         next.repeatMode = previous.repeatMode
+        next.setShuffledOrder(previous.shuffledOrder())
         next.shuffleModeEnabled = previous.shuffleModeEnabled
         if (previous.playbackState != Player.STATE_IDLE) next.prepare()
         next.playWhenReady = previous.playWhenReady
@@ -111,12 +117,14 @@ class PlaybackService : MediaSessionService() {
         previous.release()
     }
 
-    private fun restoreQueue(player: Player) {
+    private fun restoreQueue(player: ExoPlayer) {
         val saved = queueStore.read()
         if (saved.songs.isEmpty()) return
         saved.songs.forEach(streams::register)
         player.setMediaItems(saved.songs.map { it.toMediaItem() }, saved.index.coerceIn(saved.songs.indices), saved.positionMs)
         player.repeatMode = saved.repeatMode
+        if (saved.shuffledOrder.sorted() == saved.songs.indices.toList()) player.setShuffledOrder(saved.shuffledOrder)
+        if (saved.isShuffled) smartShuffle.restore(saved.suggestedIds)
         player.shuffleModeEnabled = saved.isShuffled
     }
 
@@ -129,6 +137,8 @@ class PlaybackService : MediaSessionService() {
                 positionMs = player.currentPosition,
                 repeatMode = player.repeatMode,
                 isShuffled = player.shuffleModeEnabled,
+                shuffledOrder = if (player.shuffleModeEnabled) player.shuffledOrder() else emptyList(),
+                suggestedIds = smartShuffle.state.value.suggestedIds,
             )
         applicationScope.launch(Dispatchers.IO) { queueStore.write(queue) }
     }
@@ -152,7 +162,12 @@ class PlaybackService : MediaSessionService() {
                 ) && ::session.isInitialized && session.player === changed
             ) {
                 saveQueue()
+                if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) smartShuffle.extend(player)
             }
+        }
+
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            if (!shuffleModeEnabled) smartShuffle.removeFrom(player)
         }
 
         override fun onPlayerError(error: PlaybackException) {

@@ -27,15 +27,20 @@ data class PlaybackState(
     val needsOutput: Boolean = false,
     val hasError: Boolean = false,
     val isShuffled: Boolean = false,
+    val isSmartShuffled: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val index: Int = 0,
     val queue: List<WearSong> = emptyList(),
+    /** Indices into [queue] in the order they play. */
+    val playOrder: List<Int> = emptyList(),
+    val suggestedIds: Set<String> = emptySet(),
 )
 
 /** The screens' access to [PlaybackService]. Call it on the main thread. */
 class PlaybackClient(
     private val context: Context,
     private val scope: CoroutineScope,
+    private val smartShuffle: SmartShuffle,
 ) {
     private val mutableState = MutableStateFlow(PlaybackState())
     val state: StateFlow<PlaybackState> = mutableState
@@ -44,6 +49,10 @@ class PlaybackClient(
     private var radio: Job? = null
     private var queueItems: List<MediaItem> = emptyList()
     private var queueSongs: List<WearSong> = emptyList()
+
+    init {
+        scope.launch(Dispatchers.Main) { smartShuffle.state.collect { update() } }
+    }
 
     val positionMs: Long get() = controller?.currentPosition ?: 0L
     val durationMs: Long get() = controller?.duration?.takeIf { it > 0L } ?: (state.value.song?.durationSeconds ?: 0L) * 1_000L
@@ -86,9 +95,17 @@ class PlaybackClient(
         songs: List<WearSong>,
         startIndex: Int = 0,
         shuffled: Boolean = false,
+    ) = play(songs, startIndex, shuffled, isRadio = false)
+
+    private fun play(
+        songs: List<WearSong>,
+        startIndex: Int,
+        shuffled: Boolean,
+        isRadio: Boolean,
     ) = withController {
         if (songs.isEmpty()) return@withController
         radio?.cancel()
+        smartShuffle.reset(isRadio)
         it.shuffleModeEnabled = shuffled
         it.setMediaItems(songs.map { song -> song.toMediaItem() }, if (shuffled) songs.indices.random() else startIndex, 0L)
         it.prepare()
@@ -97,7 +114,7 @@ class PlaybackClient(
 
     /** Plays [song] at once and continues with songs like it when they arrive. */
     fun startRadio(song: WearSong) {
-        play(listOf(song))
+        play(listOf(song), startIndex = 0, shuffled = false, isRadio = true)
         radio =
             scope.launch(Dispatchers.Main) {
                 try {
@@ -155,7 +172,11 @@ class PlaybackClient(
 
     fun removeFromQueue(index: Int) = withController { if (index in 0 until it.mediaItemCount) it.removeMediaItem(index) }
 
-    fun toggleShuffle() = withController { it.shuffleModeEnabled = !it.shuffleModeEnabled }
+    /** Off, shuffle, smart shuffle, and off again. */
+    fun toggleShuffle() =
+        withController {
+            if (!it.shuffleModeEnabled || !smartShuffle.enable(state.value.queue)) it.shuffleModeEnabled = !it.shuffleModeEnabled
+        }
 
     fun cycleRepeat() =
         withController {
@@ -201,9 +222,12 @@ class PlaybackClient(
                     wantsPlayback && player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_UNSUITABLE_AUDIO_OUTPUT,
                 hasError = player.playerError != null,
                 isShuffled = player.shuffleModeEnabled,
+                isSmartShuffled = player.shuffleModeEnabled && smartShuffle.state.value.isEnabled,
                 repeatMode = player.repeatMode,
                 index = player.currentMediaItemIndex,
                 queue = queueSongs,
+                playOrder = if (player.shuffleModeEnabled) player.shuffledOrder() else queueSongs.indices.toList(),
+                suggestedIds = smartShuffle.state.value.suggestedIds,
             )
     }
 
