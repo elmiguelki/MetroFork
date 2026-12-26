@@ -132,6 +132,13 @@ import kotlin.math.floor
 
 private const val RECENT_ROLL_LIMIT = 3
 
+private enum class SpecialTile(
+    val key: String,
+) {
+    DJ("speed_dial_dj"),
+    SURPRISE("speed_dial_surprise"),
+}
+
 private fun List<YTItem>.pickForRoll(recentKeys: List<String>): YTItem? {
     val fresh = filterNot { canonicalHomeItemId(it) in recentKeys }
     return fresh.randomOrNull() ?: minByOrNull { recentKeys.indexOf(canonicalHomeItemId(it)) }
@@ -165,7 +172,14 @@ fun SpeedDialGrid(
     val pinnedIdSet = remember(pinnedIds) { pinnedIds.toHashSet() }
     val showSurprise =
         showSurprise && enabledItems.isNotEmpty() && shouldShowSpeedDialSurprise(items.size, surprisePinned)
-    val contentCount = items.size + if (showSurprise) 1 else 0
+    val djControls = LocalDjControls.current?.takeIf { items.isNotEmpty() && (it.isAvailable || it.playing != null) }
+    // These tiles sit side by side, the DJ first.
+    val specialTiles =
+        listOfNotNull(
+            SpecialTile.DJ.takeIf { djControls != null },
+            SpecialTile.SURPRISE.takeIf { showSurprise },
+        )
+    val contentCount = items.size + specialTiles.size
     val gridItemSize = Settings.shared.gridItemSize
     val itemGap = GridTileSpacing
     val rootActive = LocalRootContentActive.current
@@ -223,22 +237,27 @@ fun SpeedDialGrid(
         }
     }
 
+    fun specialTileIndex(pageSize: Int): Int =
+        if (surpriseAtEndOfFirstPage) items.size.coerceAtMost((pageSize - specialTiles.size).coerceAtLeast(0)) else 0
+
     fun contentKey(
         index: Int,
-        surpriseIndex: Int,
+        specialIndex: Int,
     ): String {
-        if (showSurprise && index == surpriseIndex) return "speed_dial_surprise"
-        val itemIndex = if (!showSurprise || index < surpriseIndex) index else index - 1
-        return canonicalHomeItemId(items[itemIndex])
+        specialTiles.getOrNull(index - specialIndex)?.let { return it.key }
+        return canonicalHomeItemId(items[if (index < specialIndex) index else index - specialTiles.size])
     }
 
     @Composable
     fun Cell(
         contentIndex: Int,
-        surpriseIndex: Int,
+        specialIndex: Int,
         itemModifier: Modifier,
     ) {
-        if (showSurprise && contentIndex == surpriseIndex) {
+        val special = specialTiles.getOrNull(contentIndex - specialIndex)
+        if (special == SpecialTile.DJ && djControls != null) {
+            DjTile(djControls, itemModifier)
+        } else if (special == SpecialTile.SURPRISE) {
             Dice(
                 isPinned = surprisePinned,
                 onShowMenu = onShowSurpriseMenu,
@@ -258,7 +277,7 @@ fun SpeedDialGrid(
                 },
             )
         } else {
-            val itemIndex = if (!showSurprise || contentIndex < surpriseIndex) contentIndex else contentIndex - 1
+            val itemIndex = if (contentIndex < specialIndex) contentIndex else contentIndex - specialTiles.size
             val item = items[itemIndex]
             val enabled = isItemEnabled(item)
             val playback by rememberItemPlayback(item.id, currentSongId, isPlaying)
@@ -289,7 +308,7 @@ fun SpeedDialGrid(
         fun LandscapeGrid(width: Dp) {
             val pageColumns = floor((width + itemGap) / (landscapeItemSize + itemGap)).toInt().coerceAtLeast(1)
             val pageSize = pageColumns * rows
-            val surpriseIndex = if (surpriseAtEndOfFirstPage) items.size.coerceAtMost(pageSize - 1) else 0
+            val specialIndex = specialTileIndex(pageSize)
             val slots = remember(contentCount, pageColumns) { SpeedDialRowMajorSlots(contentCount, rows, pageColumns) }
 
             LazyHorizontalGrid(
@@ -308,19 +327,19 @@ fun SpeedDialGrid(
             ) {
                 items(
                     count = slots.count,
-                    key = { slot -> slots.contentIndex(slot)?.let { contentKey(it, surpriseIndex) } ?: "speed_dial_empty_$slot" },
+                    key = { slot -> slots.contentIndex(slot)?.let { contentKey(it, specialIndex) } ?: "speed_dial_empty_$slot" },
                     contentType = { slot ->
                         val index = slots.contentIndex(slot)
                         when {
                             index == null -> "empty"
-                            showSurprise && index == surpriseIndex -> "surprise"
+                            index - specialIndex in specialTiles.indices -> specialTiles[index - specialIndex].key
                             else -> "artwork"
                         }
                     },
                 ) { slot ->
                     val index = slots.contentIndex(slot)
                     if (index != null) {
-                        Cell(index, surpriseIndex, Modifier.size(landscapeItemSize))
+                        Cell(index, specialIndex, Modifier.size(landscapeItemSize))
                     } else {
                         Spacer(Modifier.size(landscapeItemSize))
                     }
@@ -347,7 +366,7 @@ fun SpeedDialGrid(
         ) {
             val layout = speedDialLayout(width, gridItemSize)
             val itemsPerPage = layout.itemsPerPage
-            val surpriseIndex = if (surpriseAtEndOfFirstPage) items.size.coerceAtMost(itemsPerPage - 1) else 0
+            val specialIndex = specialTileIndex(itemsPerPage)
             val tileSize = (width - itemGap * (layout.columns - 1)) / layout.columns
             val pageHeight = tileSize * layout.rows + itemGap * (layout.rows - 1)
             val pagerState = rememberPagerState(pageCount = { (contentCount + itemsPerPage - 1) / itemsPerPage })
@@ -355,7 +374,7 @@ fun SpeedDialGrid(
             Column(pagerModifier) {
                 HorizontalPager(
                     state = pagerState,
-                    key = { page -> contentKey(page * itemsPerPage, surpriseIndex) },
+                    key = { page -> contentKey(page * itemsPerPage, specialIndex) },
                     pageSpacing = 16.dp,
                     flingBehavior = flingBehavior,
                     modifier = Modifier.clipToBounds().carouselScroll(pagerState, flingBehavior),
@@ -378,8 +397,8 @@ fun SpeedDialGrid(
                                 for (col in 0 until layout.columns) {
                                     val contentIndex = page * itemsPerPage + row * layout.columns + col
                                     if (contentIndex < contentCount) {
-                                        key(contentKey(contentIndex, surpriseIndex)) {
-                                            Cell(contentIndex, surpriseIndex, Modifier.weight(1f).fillMaxHeight())
+                                        key(contentKey(contentIndex, specialIndex)) {
+                                            Cell(contentIndex, specialIndex, Modifier.weight(1f).fillMaxHeight())
                                         }
                                     } else {
                                         Spacer(Modifier.weight(1f).fillMaxHeight())

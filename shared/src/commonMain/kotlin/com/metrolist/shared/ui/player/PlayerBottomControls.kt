@@ -46,7 +46,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.collapse
-import com.metrolist.shared.generated.resources.dj_change_theme
+import com.metrolist.shared.generated.resources.dj
 import com.metrolist.shared.generated.resources.hours
 import com.metrolist.shared.generated.resources.hours_and_minutes
 import com.metrolist.shared.generated.resources.less_than_one_minute
@@ -62,14 +62,16 @@ import com.metrolist.shared.generated.resources.volume
 import com.metrolist.shared.model.RepeatMode
 import com.metrolist.shared.playback.LocalPlayerSession
 import com.metrolist.shared.playback.SleepTimerState
-import com.metrolist.shared.playback.djBlock
 import com.metrolist.shared.ui.LocalIsTv
+import com.metrolist.shared.ui.components.LocalDjControls
 import com.metrolist.shared.ui.components.PlayerConnectedButtonGroup
 import com.metrolist.shared.ui.components.focusOutline
 import com.metrolist.shared.ui.components.formatSleepTimerRemaining
+import com.metrolist.shared.ui.components.playerAccentContainerColor
 import com.metrolist.shared.ui.components.playerControlBlend
 import com.metrolist.shared.ui.components.playerControlContentColor
 import com.metrolist.shared.ui.components.playerInactiveControlContainerColor
+import com.metrolist.shared.ui.components.playerOnAccentContentColor
 import com.metrolist.shared.ui.haptics.HapticEvent
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
@@ -118,13 +120,7 @@ internal fun PlayerBottomControls(
     val hapticManager = rememberMetrolistHaptics()
     val playerConnection = LocalPlayerSession.current
     val volume by playerConnection?.volume?.collectAsState() ?: remember { mutableFloatStateOf(1f) }
-    val isDjPlaying =
-        playerConnection
-            ?.currentSong
-            ?.collectAsState()
-            ?.value
-            ?.djBlock != null
-    val isQueueLoading = playerConnection?.isQueueLoading?.collectAsState()?.value == true
+    val djControls = LocalDjControls.current?.takeIf { it.playing != null }
     var lastAudibleVolume by remember { mutableFloatStateOf(1f) }
 
     LaunchedEffect(volume) {
@@ -295,28 +291,28 @@ internal fun PlayerBottomControls(
                     }
                 }
 
-                if (isDjPlaying && !isListenTogetherGuest) {
+                if (djControls != null && !isListenTogetherGuest) {
                     FilledTonalIconButton(
                         onClick = {
                             hapticManager.perform(HapticEvent.PRESS)
-                            playerConnection.changeDjTheme()
+                            djControls.showMenu()
                         },
-                        enabled = !isQueueLoading,
                         shapes = IconButtonDefaults.shapes(shape = CircleShape),
                         modifier =
                             Modifier
                                 .size(touchTarget)
                                 .focusedPlayerBorder(CircleShape)
+                                .navigationPopupSource()
                                 .playerControlBlend(),
                         colors =
                             IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = playerInactiveControlContainerColor(),
-                                contentColor = playerControlContentColor(),
+                                containerColor = playerAccentContainerColor(),
+                                contentColor = playerOnAccentContentColor(),
                             ),
                     ) {
                         Icon(
                             MetrolistIcons.Filled.Album,
-                            contentDescription = stringResource(Res.string.dj_change_theme),
+                            contentDescription = stringResource(Res.string.dj),
                             modifier = Modifier.size(24.dp),
                         )
                     }

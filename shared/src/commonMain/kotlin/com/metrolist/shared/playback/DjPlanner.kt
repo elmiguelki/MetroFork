@@ -60,6 +60,10 @@ val SongItem.djBlock: DjBlockInfo?
         return DjBlockInfo(theme, source.substringAfter(':', "").ifEmpty { null })
     }
 
+/** What the DJ plays now, or next when the listener added the current song. Null while no session is running. */
+val MusicQueueState.djBlock: DjBlockInfo?
+    get() = entries.drop(currentIndex.coerceAtLeast(0)).firstNotNullOfOrNull { it.song.djBlock }
+
 class DjBlock internal constructor(
     val info: DjBlockInfo,
     internal val candidates: List<SongItem>,

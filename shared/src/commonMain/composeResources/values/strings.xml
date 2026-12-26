@@ -3191,14 +3191,16 @@
     <string name="smart_shuffle_desc">Tap shuffle again to mix in one suggested song for every three of yours. Needs a queue of more than 15 songs</string>
     <!-- Translators: Accessibility label of the icon that marks a song added by smart shuffle in the queue. -->
     <string name="smart_shuffle_suggestion">Suggested by smart shuffle</string>
-    <!-- Translators: Name of the feature that plays an endless session picked for the listener, like a disc jockey. Title of its Home card and its queue. -->
+    <!-- Translators: Name of the feature that plays an endless session picked for the listener, like a disc jockey. Label of its Speed Dial tile and title of its menu and its queue. -->
     <string name="dj">DJ</string>
-    <!-- Translators: Supporting text of the DJ card on Home. -->
+    <!-- Translators: Supporting text of the DJ menu while the DJ is off. -->
     <string name="dj_desc">A session without end, picked from what you listen to</string>
     <!-- Translators: Queue title during a DJ session. %1$s is the name of the feature, %2$s what the current songs have in common, such as "New for you". -->
     <string name="dj_queue_title">%1$s: %2$s</string>
     <!-- Translators: Button that makes the DJ move on to songs of another kind. -->
     <string name="dj_change_theme">Change the mood</string>
+    <!-- Translators: Button that ends the DJ session. The songs already in the queue keep playing. -->
+    <string name="dj_stop">Turn off the DJ</string>
     <!-- Translators: Message when the DJ cannot start. -->
     <string name="dj_not_ready">Play or like a few songs first, then try the DJ again</string>
     <!-- Translators: What the DJ is playing: songs the listener plays often or liked. -->
@@ -6386,6 +6388,8 @@
     <string name="wear_library_hint">Keep the phone with Metrolist nearby to bring your library to this watch.</string>
     <!-- Translators: Supporting text on the watch beneath the DJ, which plays on the paired phone. -->
     <string name="wear_on_phone">On your phone</string>
+    <!-- Translators: Supporting text on the watch beneath an action such as "Play next", when the same action exists for the paired phone. -->
+    <string name="wear_on_watch">On this watch</string>
     <!-- Translators: Action on the watch that opens the controls for music playing on the phone. -->
     <string name="wear_control_phone">Control phone</string>
     <!-- Translators: Action on the watch that continues the song and queue on the phone. -->

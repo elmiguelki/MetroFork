@@ -189,9 +189,11 @@ import com.metrolist.android.ui.component.floatingBarCircle
 import com.metrolist.android.ui.components.AccountMenu
 import com.metrolist.android.ui.components.DesktopCaptionBar
 import com.metrolist.android.ui.components.DesktopMiniPlayerHeight
+import com.metrolist.android.ui.components.DjControlsHost
 import com.metrolist.android.ui.components.MiniPlayer
 import com.metrolist.android.ui.components.calculateMiniPlayerInsets
 import com.metrolist.android.ui.components.calculateNavigationContentInset
+import com.metrolist.android.ui.components.rememberDjControls
 import com.metrolist.android.ui.components.shouldUseDesktopCaption
 import com.metrolist.android.ui.components.shouldUseDesktopMiniPlayer
 import com.metrolist.android.ui.player.AndroidPlayerPlatform
@@ -321,6 +323,7 @@ import com.metrolist.shared.ui.components.DISMISSED_ANCHOR
 import com.metrolist.shared.ui.components.DynamicNotificationPill
 import com.metrolist.shared.ui.components.EXPANDED_ANCHOR
 import com.metrolist.shared.ui.components.HomeTitle
+import com.metrolist.shared.ui.components.LocalDjControls
 import com.metrolist.shared.ui.components.LocalDownloadedSongIds
 import com.metrolist.shared.ui.components.PlaylistCollaborationDialogs
 import com.metrolist.shared.ui.components.PlaylistSaveFeedback
@@ -751,6 +754,7 @@ fun MetrolistApp(
             remember(context, playerConnection, listenTogetherManager) {
                 AndroidPlayerPlatform(context.findActivity(), playerConnection, listenTogetherManager)
             }
+        val djControls = rememberDjControls(playerConnection)
         val playerViewModel: PlayerViewModel = koinInject()
         val downloadManager: SongDownloadManager = koinInject()
         val database: MusicDatabase = koinInject()
@@ -1032,6 +1036,7 @@ fun MetrolistApp(
             LocalPlayerConnection provides playerConnection,
             LocalPlayerSession provides playerConnection,
             LocalPlayerPlatform provides playerPlatform,
+            LocalDjControls provides djControls,
             LocalListenTogetherManager provides listenTogetherManager,
             LocalIsTv provides isAndroidTv,
             LocalUseDesktopUi provides useDesktopUi,
@@ -1039,6 +1044,7 @@ fun MetrolistApp(
             LocalMouseScrollFactors provides rememberMouseScrollFactors(),
             LocalPlaylistAdder provides addToPlaylist,
         ) {
+            DjControlsHost(djControls)
             val appAccountButton: @Composable (Modifier) -> Unit = { buttonModifier ->
                 val accountName = authManager.accountName
                 val accountThumbnail = authManager.accountThumbnail

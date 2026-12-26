@@ -30,6 +30,7 @@ import com.metrolist.shared.playback.QUEUE_SOURCE_ADDED_MANUALLY
 import com.metrolist.shared.playback.QUEUE_SOURCE_AUTO_MIX
 import com.metrolist.shared.playback.QUEUE_SOURCE_RECOMMENDED
 import com.metrolist.shared.playback.SmartShuffleRecommender
+import com.metrolist.shared.playback.djBlock
 import com.metrolist.shared.playback.enqueueSongs
 import com.metrolist.shared.playback.fromPlaylist
 import com.metrolist.shared.playback.hasUpcomingSmartSuggestions
@@ -616,6 +617,20 @@ internal class AndroidQueueCoordinator(
         queuedSongIds.addAll(songs.map(SongItem::id))
         onSave()
         player.skipToNext(resumePlayback = true)
+    }
+
+    /** Turns a DJ session into an ordinary queue with the same songs. */
+    fun leaveDj() {
+        if (!isDjSession) return
+        mixingOrigin = null
+        queueTitleState.value = null
+        player.updateQueueItems(
+            player.songQueue.value
+                .withIndex()
+                .filter { (_, song) -> song.djBlock != null }
+                .associate { (index, song) -> index to song.copy(queueSourceTitle = null) },
+        )
+        onSave()
     }
 
     private fun appendPlaylistSongs(songs: List<SongItem>) {

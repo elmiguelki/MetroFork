@@ -1705,6 +1705,13 @@ class PlayerConnection(
         musicService?.djSession?.changeTheme()
     }
 
+    override fun stopDj() {
+        // A request the DJ is still working on must not bring the session back.
+        reserveExplicitPlaybackGeneration()
+        if (deferUntilConnected { stopDj() }) return
+        musicService?.djSession?.stop()
+    }
+
     override fun selectQueueChip(chipId: String) {
         if (deferUntilConnected { selectQueueChip(chipId) }) return
         musicService?.selectQueueChip(chipId)

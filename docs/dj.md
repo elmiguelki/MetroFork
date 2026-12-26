@@ -1,6 +1,6 @@
 # DJ
 
-The DJ card on Android's Home starts an endless queue made of short blocks. `DjPlanner` in the shared code decides what comes next, and `AndroidDjSession` keeps the queue filled.
+The DJ tile in Speed Dial on Android's Home, next to the dice, starts an endless queue made of short blocks. While a session plays, the tile and the DJ button in the player are highlighted and open a menu to change the mood, ask for something or turn the DJ off. Holding the tile opens the menu at any time. `DjPlanner` in the shared code decides what comes next, and `AndroidDjSession` keeps the queue filled.
 
 ## Blocks
 
@@ -16,12 +16,16 @@ The next block is planned as soon as the current one is queued and is added when
 
 ## Requests
 
-"Ask the DJ" on the Home card takes a request by keyboard or voice, such as an artist, a song, a genre or a mood. It works with no listening history and starts a session if none is running. `DjRequestFinder` turns the text into songs:
+"Ask the DJ" in the menu takes a request by keyboard or voice, such as an artist, a song, a genre or a mood. It works with no listening history and starts a session if none is running. `DjRequestFinder` turns the text into songs:
 
 1. With "AI for the DJ" on, the service selected for AI lyrics translation names songs. Only names for which YouTube Music has a matching song count, and at least three must match.
 2. Otherwise YouTube Music's search decides. A song named in the request plays first, followed by its radio. An artist's name plays that artist. Anything else plays the first fitting playlist, featured ones before those of the community. When no result shares even three letters in a row with the request, the DJ says that it found nothing.
 
 A request lasts for up to three blocks, then the DJ returns to its own themes. "Change the mood" ends it early. Songs that already played in the session may come back in the first block.
+
+## Turning it off
+
+"Turn off the DJ" makes the session an ordinary queue. The current song and the ones already queued keep playing, and autoplay takes over from there if it is on. Songs added by hand do not end a session.
 
 ## Mix
 

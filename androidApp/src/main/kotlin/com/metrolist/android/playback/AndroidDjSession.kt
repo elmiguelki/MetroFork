@@ -132,6 +132,17 @@ internal class AndroidDjSession(
             }
     }
 
+    /** Ends the session. The current song and the ones already queued stay. */
+    fun stop() {
+        if (!queue.isDjSession) return
+        extension?.cancel()
+        switching?.cancel()
+        dropPlanned()
+        plannedSessionId = null
+        host.stop()
+        queue.leaveDj()
+    }
+
     fun observe() {
         scope.launch {
             combine(

@@ -55,6 +55,7 @@ internal class AndroidDjHost(
     private var voice: AndroidDjVoice? = null
     private var voiceChoice = 0
     private var fade: Job? = null
+    private var presentation: Job? = null
     private var musicGain = 1f
     private var warnedAboutVoice = false
 
@@ -90,6 +91,11 @@ internal class AndroidDjHost(
         pending.clear()
     }
 
+    fun stop() {
+        clear()
+        presentation?.cancel()
+    }
+
     fun observe() {
         scope.launch {
             player.currentSong.distinctUntilChangedBy { it?.id }.collectLatest { song ->
@@ -99,7 +105,7 @@ internal class AndroidDjHost(
                 pending.subList(0, index).forEach { it.commentary?.cancel() }
                 pending.subList(0, index + 1).clear()
                 try {
-                    present(current)
+                    coroutineScope { presentation = launch { present(current) } }
                 } finally {
                     current.commentary?.cancel()
                 }

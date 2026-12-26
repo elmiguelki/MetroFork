@@ -98,6 +98,9 @@ interface PlayerSession {
     /** Moves a DJ session on to a block with another theme. */
     fun changeDjTheme() = Unit
 
+    /** Ends a DJ session. The songs it queued keep playing. */
+    fun stopDj() = Unit
+
     fun startRadio(song: SongItem)
 
     fun selectQueueChip(chipId: String)
