@@ -24,6 +24,9 @@ private const val MAX_SKIP_SECONDS = 30.0
 /** The length of the crossfade between songs that can't be beat-matched. */
 private const val TIMED_CROSSFADE_SECONDS = 5.0
 
+/** The longest Auto blend. A slow song gets fewer bars. */
+private const val MAX_AUTO_SECONDS = 20.0
+
 /** How far a timed crossfade moves to start on a downbeat. */
 private const val TIMED_SNAP_SECONDS = 2.0
 
@@ -61,7 +64,7 @@ fun SongAnalysisEntity?.toMixSong(fallbackDurationSeconds: Double): MixSong {
 }
 
 /**
- * The Auto blend of a pair, on the whole songs' clocks: a short one that ends about where the outgoing song stops playing
+ * The Auto blend of a pair, on the whole songs' clocks: one of up to eight bars that ends about where the outgoing song stops playing
  * at full energy, with the incoming song entering on its first downbeat that isn't very quiet. Without usable beats and loudness for both songs, or tempos that can be
  * matched, it is a short timed crossfade that still skips silence. Playback and the editor both use it.
  */
@@ -110,10 +113,12 @@ fun autoMixSpec(
     }
 
     if (pulse != null) {
-        val wanted = if (keysClash(outgoing.keyName, incoming.keyName)) 2 else 4
+        // Drums can overlap for longer than instruments in another key.
+        val wanted = if (keysClash(outgoing.keyName, incoming.keyName)) 4 else 8
         val fits = availableBars(outgoing.bpm, min(outgoing.durationSeconds, incoming.durationSeconds))
         for (bars in fits.asReversed()) {
-            if (bars <= wanted) spec(bars, matched = true)?.let { return it }
+            if (bars > wanted || (bars > 2 && crossfadeSeconds(bars, outgoing.bpm) > MAX_AUTO_SECONDS)) continue
+            spec(bars, matched = true)?.let { return it }
         }
     }
     return checkNotNull(spec(MIXING_BAR_COUNTS.first(), matched = false))

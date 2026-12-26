@@ -45,7 +45,7 @@ class AnalysisDeferredException : Exception()
 class UnsupportedMixSongException : Exception()
 
 /**
- * One analysis at a time: the playing song, the next one and an edited pair. While [analyzeAhead] allows it, the rest of the
+ * One analysis at a time: the playing song, the next one, an edited pair and what the listener asked for. While [analyzeAhead] allows it, the rest of the
  * playlist follows in order.
  */
 class MixingAnalysisQueue(
@@ -108,6 +108,7 @@ class MixingAnalysisQueue(
     private val unavailable = mutableSetOf<String>()
     private var priority = emptyList<String>()
     private var focused = emptyList<String>()
+    private var requested = emptyList<String>()
     private var ahead = false
 
     init {
@@ -145,7 +146,8 @@ class MixingAnalysisQueue(
         }
     }
 
-    private fun urgent() = (priority + focused).firstNotNullOfOrNull { id -> pending[id]?.takeIf { it.runnable && !it.partial } }
+    private fun urgent() =
+        (priority + focused + requested).firstNotNullOfOrNull { id -> pending[id]?.takeIf { it.runnable && !it.partial } }
 
     // A Custom blend can start anywhere, so an edited pair needs the beats of the whole song and not only of its ends.
     private fun edited() = focused.firstNotNullOfOrNull { id -> pending[id]?.takeIf { it.runnable && it.partial } }
@@ -281,6 +283,17 @@ class MixingAnalysisQueue(
         requests.trySend {
             add(playlistId, songs)
             focused = songs.map { it.id }
+        }
+    }
+
+    /** Finds the tempo and key of [songs] without waiting for a charger, downloading the ones that are not stored. */
+    fun request(
+        playlistId: String,
+        songs: List<SongItem>,
+    ) {
+        requests.trySend {
+            add(playlistId, songs)
+            requested = songs.map { it.id }
         }
     }
 

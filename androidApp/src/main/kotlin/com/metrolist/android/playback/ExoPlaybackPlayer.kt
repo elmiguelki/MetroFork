@@ -1700,13 +1700,12 @@ class ExoPlaybackPlayer(
         toIndex: Int,
         updatedItem: SongItem?,
     ) {
-        // Play next and recommendation promotions supply the item to keep or update.
-        if (queue.move(fromIndex, toIndex, updatedItem) && updatedItem == null) mixingOrigin = null
+        queue.move(fromIndex, toIndex, updatedItem)
         cancelNextIfQueueTargetChanged()
     }
 
     override fun reorderQueue(order: List<Int>) {
-        if (queue.reorder(order)) mixingOrigin = null
+        queue.reorder(order)
         cancelNextIfQueueTargetChanged()
     }
 
@@ -1787,13 +1786,7 @@ class ExoPlaybackPlayer(
     }
 
     override fun toggleShuffle(preserveHistory: Boolean): Boolean {
-        val legacy = Settings.shared.useLegacyShuffle
-        if (mixingOrigin != null && queue.isShuffled && !legacy) {
-            // Unshuffling retains the played prefix, which may no longer be in playlist order.
-            val snapshot = queue.snapshots.value
-            if ((0..snapshot.currentIndex).any { snapshot.originalIndices[it] != it }) mixingOrigin = null
-        }
-        queue.toggleShuffle(preserveHistory, legacyShuffle = legacy)
+        queue.toggleShuffle(preserveHistory, legacyShuffle = Settings.shared.useLegacyShuffle)
         cancelNextIfQueueTargetChanged()
         return queue.isShuffled
     }
@@ -2686,7 +2679,7 @@ class ExoPlaybackPlayer(
         val cancelMix =
             automixTransition?.let {
                 automixOutgoingKey != currentQueueEntryKey() ||
-                    ((isShuffleEnabled || mixingOrigin == null) && getRealtimePositionMs() < it.fadeStartMs)
+                    (mixingOrigin == null && getRealtimePositionMs() < it.fadeStartMs)
             } == true
         if (cancelMix ||
             isPreloadedQueueTargetChanged(nextToken, queue.peekNext()?.id) ||

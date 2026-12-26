@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.onSubscription
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.math.abs
+import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -48,6 +49,12 @@ data class MixingTransitionSpec(
     fun blendSeconds(outgoingBpm: Double?): Double = timedSeconds ?: crossfadeSeconds(bars, outgoingBpm)
 
     val preset: MixingPreset get() = MixingPresets.byId(presetId)
+
+    /** Auto's recipe untouched: drums, bass, voice and the rest change over one after the other instead of following curves. */
+    val isLayered: Boolean
+        get() =
+            preset == MixingPresets.DEFAULT && volumeStyle == null && eqStyle == null && filterStyle == null &&
+                (fxStyle ?: 0) == 0 && customCurves == null
 
     fun automation(): MixAutomation {
         // Auto's timed crossfade has no beat to swap the basses on: a plain equal-power fade.
@@ -206,8 +213,8 @@ fun availableBars(
 /** Bars are counted in four outgoing beats, as Spotify's bar chip does. */
 const val BEATS_PER_BAR = 4
 
-/** Beyond this tempo change a pair is not beat-matchable (Spotify's amber BPMs, e.g. 136 → 117) and plays a timed crossfade. */
-const val MAX_BEATMATCH_STRETCH = 0.08
+/** The largest tempo difference, as a log, that two songs can close by moving towards each other. Beyond it they play a timed crossfade. */
+const val MAX_BEATMATCH_STRETCH = 0.15
 
 /**
  * How many outgoing beats pair with how many incoming beats (1:1, or 1:2 / 2:1 when one song is counted at double time),
@@ -220,7 +227,7 @@ fun pulseRatio(
     if (outgoingBpm == null || incomingBpm == null || !(outgoingBpm > 0) || !(incomingBpm > 0)) return null
     if (!outgoingBpm.isFinite() || !incomingBpm.isFinite()) return null
     return listOf(1 to 1, 1 to 2, 2 to 1)
-        .map { ratio -> ratio to abs(outgoingBpm * ratio.second / (incomingBpm * ratio.first) - 1.0) }
+        .map { ratio -> ratio to abs(ln(outgoingBpm * ratio.second / (incomingBpm * ratio.first))) }
         .minBy { it.second }
         .takeIf { it.second <= MAX_BEATMATCH_STRETCH }
         ?.first

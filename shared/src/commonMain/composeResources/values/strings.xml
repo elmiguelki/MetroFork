@@ -3421,6 +3421,16 @@
     <string name="mixing_analyzing">Analyzing…</string>
     <string name="mixing_wait_wifi">Waiting for Wi-Fi</string>
     <string name="mixing_wait_cool">Waiting to cool down</string>
+    <!-- Translators: Button and dialog title. Sorts the songs of a mixed playlist so that each one blends well into the next. -->
+    <string name="smart_reorder">Smart reorder</string>
+    <!-- Translators: Explanation in the smart reorder dialog. -->
+    <string name="smart_reorder_desc">Changes the playlist's order by tempo and key so each song blends into the next. The first song stays first, and songs that aren't analyzed go last</string>
+    <!-- Translators: Progress in the smart reorder dialog. %1$d is how many songs have a known tempo and key, %2$d how many the playlist has. -->
+    <string name="smart_reorder_analyzed">%1$d of %2$d songs analyzed</string>
+    <!-- Translators: Button in the smart reorder dialog that finds the tempo and key of the remaining songs, downloading them if needed. -->
+    <string name="smart_reorder_analyze">Analyze the rest</string>
+    <!-- Translators: Message after smart reorder, shown with an Undo button. -->
+    <string name="smart_reorder_done">Playlist reordered</string>
     <!-- Translators: Title of the sheet that edits how one song of a mixed playlist blends into the next. -->
     <string name="mixing_transition_title">Transition</string>
     <!-- Translators: Where a transition starts in a song, shown while dragging it. %1$s is a time such as 3:07.1, %2$d a bar number and %3$d the beat in that bar. -->

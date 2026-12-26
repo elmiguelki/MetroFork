@@ -44,6 +44,7 @@ import com.metrolist.shared.model.PlaylistPresentation
 import com.metrolist.shared.model.PlaylistPresentationOptions
 import com.metrolist.shared.model.PlaylistSongSort
 import com.metrolist.shared.model.SongItem
+import com.metrolist.shared.model.entriesToMove
 import com.metrolist.shared.model.isSyncablePlaylistId
 import com.metrolist.shared.model.moveSelection
 import com.metrolist.shared.model.preparePlaylistPresentation
@@ -841,6 +842,32 @@ class PlaylistViewModel(
         if (fromIndex !in currentSongs.indices || toIndex !in currentSongs.indices || fromIndex == toIndex) return
         val order = currentSongs.indices.toList().moveSelection(fromIndex, toIndex, selectedIndices)
         if (order == currentSongs.indices.toList()) return
+        val moving = if (fromIndex in selectedIndices) selectedIndices.intersect(currentSongs.indices.toSet()) else setOf(fromIndex)
+        applyOrder(playlistId, currentSongs, order, moving)
+    }
+
+    /** Stores a whole new [order] of [expected]. Returns false when the playlist changed since that order was made. */
+    fun reorderSongs(
+        expected: List<SongItem>,
+        order: List<Int>,
+    ): Boolean {
+        val playlistId = _playlistId.value ?: return false
+        val currentSongs = _songs.value
+        if (order.sorted() != currentSongs.indices.toList() || expected.map(SongItem::id) != currentSongs.map(SongItem::id)) return false
+        commitPendingReorder()
+        val moving = order.entriesToMove()
+        if (moving.isEmpty()) return true
+        applyOrder(playlistId, currentSongs, order, moving)
+        commitPendingReorder()
+        return true
+    }
+
+    private fun applyOrder(
+        playlistId: String,
+        currentSongs: List<SongItem>,
+        order: List<Int>,
+        moving: Set<Int>,
+    ) {
         val reorderedSongs = order.map(currentSongs::get)
         if (reorderOriginalSongs == null) reorderOriginalSongs = currentSongs
         applyMoveToPresentation(currentSongs, reorderedSongs, order)
@@ -848,7 +875,6 @@ class PlaylistViewModel(
 
         val originalSongs = reorderOriginalSongs ?: currentSongs
         val originalIndices = IdentityHashMap<SongItem, Int>().apply { originalSongs.forEachIndexed { index, song -> put(song, index) } }
-        val moving = if (fromIndex in selectedIndices) selectedIndices.intersect(currentSongs.indices.toSet()) else setOf(fromIndex)
         reorderMovingIndices = reorderMovingIndices + moving.map { index -> originalIndices.getValue(currentSongs[index]) }
         val finalOrder = reorderedSongs.map(originalIndices::getValue)
         val moves = selectionReorderMoves(originalSongs.indices.toList(), finalOrder, reorderMovingIndices)

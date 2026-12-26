@@ -39,8 +39,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -123,8 +125,11 @@ import com.metrolist.shared.generated.resources.remove_from_playlist
 import com.metrolist.shared.generated.resources.retry
 import com.metrolist.shared.generated.resources.save
 import com.metrolist.shared.generated.resources.share_playlist
+import com.metrolist.shared.generated.resources.smart_reorder_done
 import com.metrolist.shared.generated.resources.suggestions
+import com.metrolist.shared.generated.resources.undo
 import com.metrolist.shared.model.PlaylistPresentationOptions
+import com.metrolist.shared.model.PlaylistSongSort
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.canEdit
 import com.metrolist.shared.model.filterForPlaylistSearch
@@ -165,6 +170,7 @@ import com.metrolist.shared.ui.components.rememberModalSheetState
 import com.metrolist.shared.ui.components.withoutAiLabeled
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.menu.mixingMenuActions
+import com.metrolist.shared.ui.mixing.SmartReorderDialog
 import com.metrolist.shared.ui.mixing.TransitionDiscardGuard
 import com.metrolist.shared.ui.mixing.TransitionEditor
 import com.metrolist.shared.ui.mixing.TransitionEditorTarget
@@ -185,6 +191,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.androidx.compose.koinViewModel
@@ -547,6 +554,7 @@ fun PlaylistScreen(
             )
         }
     val mixedPlaylistId = playlistInfo?.id?.takeIf { Automix.isSupported && MixedPlaylists.isMixed(it) }
+    var smartReorderSongs by remember(playlistId) { mutableStateOf<List<SongItem>?>(null) }
     var editingTransition by rememberSaveable(playlistId) { mutableStateOf<List<String>?>(null) }
     if (mixedPlaylistId != null) {
         LaunchedEffect(mixedPlaylistId, songs, playerConnection) {
@@ -626,7 +634,15 @@ fun PlaylistScreen(
                     ).songs
                 }
             if (queue.isNotEmpty() && generation == playerConnection.explicitPlaybackGeneration) {
-                playerConnection.shuffleQueue(queue.fromPlaylist(playlistId), title, finite = true)
+                playerConnection.shuffleQueue(
+                    queue.fromPlaylist(playlistId),
+                    title,
+                    finite = true,
+                    mixingOrigin =
+                        playlistInfo?.id?.let {
+                            mixingQueueOrigin(it, options.sort, options.direction, options.query.isNotBlank(), shuffled = true)
+                        },
+                )
             }
         }
     }
@@ -957,6 +973,12 @@ fun PlaylistScreen(
                             { from, to -> editingTransition = listOf(origin, from.id, to.id, occurrenceKey(from), occurrenceKey(to)) }
                         },
                     canMix = playlistInfo != null,
+                    onSmartReorder =
+                        if (isEditablePlaylist && !selection.active) {
+                            { viewModel.withAllSongs { smartReorderSongs = it } }
+                        } else {
+                            null
+                        },
                     reorderMode = reorderMode,
                     onArtistClick = onArtistClick,
                     onReorder = { from, to -> viewModel.moveDisplayedSong(from, to, selectedSongs) },
@@ -1254,6 +1276,33 @@ fun PlaylistScreen(
                 title = playlistInfo?.title.orEmpty(),
                 onDismiss = { exportSongs = null },
                 loadSongs = { collection },
+            )
+        }
+
+        smartReorderSongs?.takeIf { mixedPlaylistId != null }?.let { all ->
+            SmartReorderDialog(
+                playlistId = mixedPlaylistId.orEmpty(),
+                songs = all,
+                onAnalyze = { playerConnection?.analyzeAllForMixing(mixedPlaylistId.orEmpty(), it) },
+                onReorder = { order ->
+                    smartReorderSongs = null
+                    val reordered = viewModel.reorderSongs(all, order)
+                    if (reordered) {
+                        Settings.shared.setPlaylistSongSorting(
+                            "playlist:$playlistId",
+                            SavedPlaylistSongSorting(PlaylistSongSort.ORIGINAL, sortDirection),
+                        )
+                    }
+                    coroutineScope.launch {
+                        val message = getString(if (reordered) Res.string.smart_reorder_done else Res.string.error_unknown)
+                        val undo = if (reordered) getString(Res.string.undo) else null
+                        val result = snackbarHostState.showSnackbar(message, undo, duration = SnackbarDuration.Long)
+                        if (result == SnackbarResult.ActionPerformed) {
+                            viewModel.reorderSongs(order.map(all::get), all.indices.map(order::indexOf))
+                        }
+                    }
+                },
+                onDismiss = { smartReorderSongs = null },
             )
         }
 

@@ -13,6 +13,7 @@ import com.metrolist.shared.playback.MusicQueueState
 import com.metrolist.shared.playback.UnsupportedMixSongException
 import com.metrolist.shared.playback.autoMixSpec
 import com.metrolist.shared.playback.ffmpeg.DirectPlaybackCache
+import com.metrolist.shared.playback.keysClash
 import com.metrolist.shared.playback.loudnessEnvelope
 import com.metrolist.shared.playback.normalizationGain
 import com.metrolist.shared.playback.toMixSong
@@ -174,7 +175,7 @@ actual object Automix {
                         }
                     spec to spec?.let { timingOf(it, songs?.outgoing?.tempo, songs?.incoming?.tempo) }
                 }
-            val deadline = timing?.let { (it.fadeStart * 1000).roundToLong() - lead } ?: Long.MAX_VALUE
+            val deadline = timing?.let { (it.spliceStart * 1000).roundToLong() - lead } ?: Long.MAX_VALUE
 
             suspend fun render(): AutomixTransition? =
                 withContext(Dispatchers.Default) {
@@ -235,7 +236,8 @@ actual object Automix {
             )
         latestMix?.takeIf { it.first == key }?.let { return it.second }
         try {
-            val outgoingWindow = timing?.let { AutomixWindow.around(it.fadeStart..it.handoff, margin = 1.0) } ?: AutomixWindow.TAIL
+            val outgoingWindow =
+                timing?.let { AutomixWindow.around(it.spliceStart..it.outgoingSeconds(it.handoff), margin = 1.0) } ?: AutomixWindow.TAIL
             val incomingWindow =
                 timing?.let { AutomixWindow.around(it.incomingStart..it.incomingSeconds(it.handoff), margin = 1.0) } ?: AutomixWindow.HEAD
             val outgoing = decodeAutomixTrack(outgoingFile, outputSampleRate, outgoingWindow, isCancelled)
@@ -250,6 +252,7 @@ actual object Automix {
                     isCancelled,
                     pair?.outgoing?.tempo,
                     pair?.incoming?.tempo,
+                    keysClash(pair?.outgoing?.keyName, pair?.incoming?.keyName),
                 ) ?: return null
             if (isCancelled()) throw MixCancelledException()
             latestMix = key to transition

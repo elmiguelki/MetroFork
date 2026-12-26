@@ -174,7 +174,7 @@ internal class PlaybackStatePersistence(
             clear()
             return
         }
-        val orderedOrigin = mixingOrigin?.takeUnless { snapshot.isShuffled || explicitRadioQueue }
+        val orderedOrigin = mixingOrigin?.takeUnless { explicitRadioQueue }
         var state = lastState
         if (state == null ||
             !state.queue.hasSameStructure(snapshot) ||
@@ -239,11 +239,7 @@ internal class PlaybackStatePersistence(
             positionMs = checkpoint?.positionMs ?: state.positionMs,
             wasPlaying = checkpoint?.wasPlaying ?: state.wasPlaying,
             mixingOrigin =
-                state.mixingOrigin?.takeIf {
-                    it.isNotBlank() && !state.explicitRadioQueue && !state.queue.isShuffled &&
-                        state.queue.displayedItems.indices
-                            .all { index -> state.queue.originalIndices.getOrNull(index) == index }
-                },
+                state.mixingOrigin?.takeIf { it.isNotBlank() && !state.explicitRadioQueue },
             queue =
                 state.queue
                     .copy(

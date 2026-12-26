@@ -495,16 +495,15 @@ internal class AutomatedMix(
 internal fun renderMix(
     mix: AutomatedMix,
     blend: Blend,
-    readOutgoing: (Long, Int) -> FloatArray,
     incomingGain: Float,
     isCancelled: () -> Boolean,
 ): ByteArray {
-    val pcm = ByteBuffer.allocate(((blend.end - blend.start) * 4).toInt()).order(ByteOrder.LITTLE_ENDIAN)
+    val pcm = ByteBuffer.allocate(((blend.end - blend.spliceStart) * 4).toInt()).order(ByteOrder.LITTLE_ENDIAN)
     val mixed = FloatArray(BLOCK_FRAMES * 2)
-    for (frame in blend.start until blend.end step BLOCK_FRAMES.toLong()) {
+    for (frame in blend.spliceStart until blend.end step BLOCK_FRAMES.toLong()) {
         if (isCancelled()) throw MixCancelledException()
         val count = minOf(BLOCK_FRAMES.toLong(), blend.end - frame).toInt()
-        mix.process(frame, readOutgoing(frame, count), blend.readIncoming(frame, count), count, mixed)
+        mix.process(frame, blend.readOutgoing(frame, count), blend.readIncoming(frame, count), count, mixed)
         blend.handoff(frame, count, mixed, incomingGain)
         for (i in 0 until count * 2) pcm.putShort(s16(mixed[i]))
     }

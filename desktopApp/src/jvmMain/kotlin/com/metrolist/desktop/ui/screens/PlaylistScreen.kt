@@ -499,13 +499,14 @@ fun PlaylistScreen(
     fun completeOrigin(
         tracks: List<SongItem>,
         searchActive: Boolean,
+        shuffled: Boolean = false,
     ) = playlistInfo?.id?.let {
         mixingQueueOrigin(
             it,
             sortMode,
             sortDirection,
             searchActive,
-            shuffled = false,
+            shuffled,
             matchesPlaylistOrder = tracks == PlaylistAlbumState.playlistData.playlistSongs(),
         )
     }
@@ -579,7 +580,10 @@ fun PlaylistScreen(
             onPlayAll = { withCompletePlaylistPlayback { all -> playAll(all.filterForPlaylistSearch(searchQuery)) } },
             onShuffle = {
                 withCompletePlaylistPlayback { all ->
-                    PlayerState.shuffleQueue(all.filterForPlaylistSearch(searchQuery).fromPlaylist(route.id))
+                    PlayerState.shuffleQueue(
+                        all.filterForPlaylistSearch(searchQuery).fromPlaylist(route.id),
+                        mixingOrigin = completeOrigin(all, searchActive = searchQuery.isNotBlank(), shuffled = true),
+                    )
                 }
             },
             isFavorite = PlaylistAlbumState.isPlaylistBookmarked,

@@ -1015,7 +1015,7 @@ class PlayerConnection(
                     if (songs.isEmpty()) {
                         Toast.makeText(context, getString(Res.string.playlist_unavailable), Toast.LENGTH_SHORT).show()
                     } else if (shuffle) {
-                        shuffleQueue(songs, title, finite = true, playlistPage = page)
+                        shuffleQueue(songs, title, finite = true, playlistPage = page, mixingOrigin = playlistId)
                     } else {
                         playQueue(
                             songs,
@@ -1044,6 +1044,7 @@ class PlayerConnection(
         finite: Boolean = false,
         playlistPage: PlaylistPage? = null,
         songsOnly: Boolean = false,
+        mixingOrigin: String? = null,
     ) {
         val playableSongs = playableQueueSongs(songs)
         if (playableSongs.isEmpty()) return
@@ -1056,6 +1057,7 @@ class PlayerConnection(
             playlistPage = playlistPage,
             songsOnly = songsOnly,
             startVideo = false,
+            mixingOrigin = mixingOrigin,
         )
     }
 
@@ -1289,6 +1291,14 @@ class PlayerConnection(
         ensureConnected()
         isConnected.first { it }
         musicService?.mixingAnalysis?.enqueue(playlistId, songs)
+    }
+
+    /** Analyzes all [songs] now, also on battery. */
+    fun analyzeAllForMixing(
+        playlistId: String,
+        songs: List<SongItem>,
+    ) {
+        musicService?.mixingAnalysis?.request(playlistId, songs)
     }
 
     /** Analyzes the pair open in the transition editor before the rest of its playlist. */

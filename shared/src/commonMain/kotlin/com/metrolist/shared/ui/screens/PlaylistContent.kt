@@ -223,6 +223,8 @@ fun PlaylistContent(
     onEditTransition: ((SongItem, SongItem) -> Unit)? = null,
     /** Shows the Mix toggle in the header, for playlists whose queue can be mixed. */
     canMix: Boolean = false,
+    /** Sorts a mixed playlist by tempo and key; null where its order cannot change. */
+    onSmartReorder: (() -> Unit)? = null,
 ) {
     val currentSongIdState = rememberUpdatedState(currentSongId)
     val currentQueueItemIdState = rememberUpdatedState(currentQueueItemId)
@@ -517,6 +519,7 @@ fun PlaylistContent(
                                         PlaylistHeader(
                                             isMixed = isMixed,
                                             onMixedChange = onMixedChange,
+                                            onSmartReorder = onSmartReorder,
                                             modifier = Modifier.onSecondaryClick(onMoreOptions),
                                             playlist = headerPlaylist,
                                             onEdit = onEdit,
@@ -720,6 +723,7 @@ fun PlaylistContent(
                                         PlaylistHeader(
                                             isMixed = isMixed,
                                             onMixedChange = onMixedChange,
+                                            onSmartReorder = onSmartReorder,
                                             modifier = Modifier.onSecondaryClick(onMoreOptions),
                                             playlist = headerPlaylist,
                                             titleModifier =

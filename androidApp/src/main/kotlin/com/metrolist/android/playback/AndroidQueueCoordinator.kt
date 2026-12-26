@@ -123,7 +123,7 @@ internal class AndroidQueueCoordinator(
     @Volatile private var pendingRadioBootstrapSeedId: String? = null
     private var autoLoadMoreJob: Job? = null
 
-    /** The playlist this queue started from when it was played in the playlist's own order; see [isMixingTransition]. */
+    /** The playlist this queue started from when its songs can be mixed; see [isMixingTransition]. */
     var mixingOrigin: String?
         get() = player.mixingOrigin
         private set(value) {
@@ -296,7 +296,7 @@ internal class AndroidQueueCoordinator(
             radioQueueParams = radioQueueParams,
             radioQueueExplicitFeed = radioQueueExplicitFeed,
             recommendationLocked = recommendationsLocked,
-            mixingOrigin = mixingOrigin?.takeUnless { persistedQueue.isShuffled },
+            mixingOrigin = mixingOrigin,
         )
     }
 
@@ -321,8 +321,7 @@ internal class AndroidQueueCoordinator(
                 finite = state.radioQueueFinite ?: !restoredMix,
                 sessionId = state.queueSessionId,
             )
-            // Restoring without remembered shuffle can retain a shuffled prefix in the new order.
-            mixingOrigin = state.mixingOrigin?.takeUnless { state.queueSnapshot?.isShuffled ?: state.shuffleModeEnabled }
+            mixingOrigin = state.mixingOrigin
             val restoredPosition = state.currentPosition
             recommendationLockedSessionId = queueSessionId.takeIf { state.recommendationLocked }
             isRadioQueue = state.radioQueue || restoredMix

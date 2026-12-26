@@ -34,3 +34,17 @@ fun <T> selectionReorderMoves(
     }
     return moves
 }
+
+/** The fewest entries to move to turn 0, 1, 2… into this order: all outside its longest increasing run. */
+fun List<Int>.entriesToMove(): Set<Int> {
+    val tails = mutableListOf<Int>()
+    val previous = IntArray(size) { -1 }
+    forEachIndexed { position, value ->
+        val found = tails.binarySearch { this[it].compareTo(value) }
+        val length = if (found < 0) -found - 1 else found
+        if (length > 0) previous[position] = tails[length - 1]
+        if (length == tails.size) tails += position else tails[length] = position
+    }
+    val kept = generateSequence(tails.lastOrNull()) { previous[it].takeIf { index -> index >= 0 } }.mapTo(mutableSetOf(), ::get)
+    return filterNotTo(mutableSetOf()) { it in kept }
+}

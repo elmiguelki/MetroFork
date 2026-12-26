@@ -15,6 +15,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -74,6 +75,7 @@ fun PlaylistHeader(
     actions: @Composable (() -> Unit)? = null,
     isMixed: Boolean = false,
     onMixedChange: ((Boolean) -> Unit)? = null,
+    onSmartReorder: (() -> Unit)? = null,
 ) {
     CollectionHeader(
         isWide = isWide,
@@ -99,7 +101,16 @@ fun PlaylistHeader(
             onAuthorClick,
             titleModifier,
         )
-        if (onMixedChange != null) MixToggle(isMixed, onMixedChange, Modifier.padding(top = 12.dp))
+        if (onMixedChange != null) {
+            FlowRow(
+                modifier = Modifier.padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                MixToggle(isMixed, onMixedChange)
+                if (isMixed && onSmartReorder != null) SmartReorderButton(onSmartReorder)
+            }
+        }
     }
 }
 

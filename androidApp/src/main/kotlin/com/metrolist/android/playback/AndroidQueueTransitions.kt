@@ -62,7 +62,7 @@ internal fun AndroidPlaybackPlayer.isMixingPair(
     outgoing: SongItem?,
     incoming: SongItem,
 ): Boolean =
-    Automix.isSupported && isMixingTransition(mixingOrigin, isShuffleEnabled, outgoing, incoming) &&
+    Automix.isSupported && isMixingTransition(mixingOrigin, outgoing, incoming) &&
         !AndroidListenTogetherManager.playbackRequired.value && AndroidListenTogetherManager.currentManager?.isInRoom?.value != true
 
 /** Whether [song] can be one side of a blend. */
@@ -320,9 +320,8 @@ internal class AndroidQueueTransitions(
         scope.launch {
             combine(
                 snapshotFlow { player.mixingOrigin?.let(MixedPlaylists::isMixed) == true },
-                player.shuffleEnabled,
                 AndroidListenTogetherManager.playbackRequired,
-            ) { mixed, shuffled, room -> mixed to (mixed && !shuffled && !room) }
+            ) { mixed, room -> mixed to (mixed && !room) }
                 .distinctUntilChanged()
                 .drop(1)
                 .collect { (_, eligible) ->

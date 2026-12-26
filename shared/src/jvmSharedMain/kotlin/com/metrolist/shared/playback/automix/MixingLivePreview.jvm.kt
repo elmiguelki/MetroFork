@@ -3,6 +3,7 @@ package com.metrolist.shared.playback.automix
 import com.metrolist.shared.db.entities.SongAnalysisEntity
 import com.metrolist.shared.playback.MixTempo
 import com.metrolist.shared.playback.MixingTransitionSpec
+import com.metrolist.shared.playback.keysClash
 import com.metrolist.shared.playback.normalizationBoostPcm16
 import com.metrolist.shared.utils.Logger
 import kotlinx.coroutines.CancellationException
@@ -82,6 +83,7 @@ private class LivePreview(
     private var timing: Timing? = null
     private var outgoingTempo: MixTempo? = null
     private var incomingTempo: MixTempo? = null
+    private var clash = false
     private var session: Session? = null
     private var abandonFocus: (() -> Unit)? = null
 
@@ -113,7 +115,13 @@ private class LivePreview(
         isCancelled: () -> Boolean,
     ): Pair<SongPcm, SongPcm> {
         val spare = LOOP_BARS * at.bar
-        val outgoing = songs.first.covering(at.fadeStart - spare, at.fadeEnd + spare, null, isCancelled)
+        val outgoing =
+            songs.first.covering(
+                at.outgoingSeconds(at.fadeStart - spare),
+                at.outgoingSeconds(at.fadeEnd + spare),
+                null,
+                isCancelled,
+            )
         val end = at.incomingSeconds(at.fadeEnd + spare) + 0.1
         return outgoing to songs.second.covering(at.incomingStart, end, outgoing.sampleRate, isCancelled)
     }
@@ -123,7 +131,8 @@ private class LivePreview(
         val before = this.spec
         // Style and curve edits keep the running clock and stretcher.
         if (before != null && before.outgoingStartMs == spec.outgoingStartMs && before.incomingStartMs == spec.incomingStartMs &&
-            before.bars == spec.bars && before.beatMatch == spec.beatMatch && before.timedSeconds == spec.timedSeconds
+            before.bars == spec.bars && before.beatMatch == spec.beatMatch && before.timedSeconds == spec.timedSeconds &&
+            before.isLayered == spec.isLayered
         ) {
             this.spec = spec
         } else {
@@ -140,8 +149,16 @@ private class LivePreview(
         val before = outgoingTempo to incomingTempo
         outgoingTempo = outgoingAnalysis?.tempo
         incomingTempo = incomingAnalysis?.tempo
+        val clashed = clash
+        clash = keysClash(outgoingAnalysis?.keyName, incomingAnalysis?.keyName)
         // A row can also be rewritten just to add the key.
-        if (before.first.sameBeats(outgoingTempo) && before.second.sameBeats(incomingTempo)) update(spec) else replace(spec)
+        if (clashed == clash && before.first.sameBeats(outgoingTempo) &&
+            before.second.sameBeats(incomingTempo)
+        ) {
+            update(spec)
+        } else {
+            replace(spec)
+        }
     }
 
     private fun MixTempo?.sameBeats(other: MixTempo?) =
@@ -159,7 +176,7 @@ private class LivePreview(
         if (abandonFocus == null) abandonFocus = requestPreviewFocus(::loseFocus) ?: return
         session?.stopped = true
         status.value = MixPreviewStatus.LOADING
-        val next = Session(songs, spec ?: return, timing ?: return, outgoingTempo, leadBars)
+        val next = Session(songs, spec ?: return, timing ?: return, clash, leadBars)
         session = next
         thread(name = TAG) { next.run() }
     }
@@ -191,7 +208,7 @@ private class LivePreview(
         private val songs: Pair<PreviewSong, PreviewSong>,
         private var current: MixingTransitionSpec,
         private val at: Timing,
-        private val tempo: MixTempo?,
+        private val clash: Boolean,
         private val leadBars: Int,
     ) {
         @Volatile var stopped = false
@@ -213,16 +230,21 @@ private class LivePreview(
             val gain = songs.second.gain / outgoingGain
             val mixGain = maxOf(outgoingGain, songs.second.gain)
 
-            fun newBlend() = Blend(at, rate, outgoing.endFrame, incoming::read)
+            val recipe = layerRecipe(current, at, clash)
+            var layers: Blend.Layers? = null
+
+            fun newBlend() = Blend(at, rate, outgoing.endFrame, outgoing::read, incoming::read, recipe, layers)
             var blend = newBlend()
+            layers = blend.prepare { stopped }
+            blend = newBlend()
             val fadeStart = blend.start
             val bar = (at.bar * rate).roundToLong()
             val loopStart = (fadeStart - LOOP_BARS * bar).coerceAtLeast(0L)
             val loopEnd = blend.fadeEnd + LOOP_BARS * bar
-            val startGain = blend.levelMatch(outgoing::read) { stopped }
+            val startGain = blend.levelMatch { stopped }
 
             fun mixOf(spec: MixingTransitionSpec) =
-                AutomatedMix(rate, at.fadeStart, at.fadeEnd, gain, startGain, spec.automation(), tempo?.at(at.fadeStart)?.bpm)
+                AutomatedMix(rate, at.fadeStart, at.fadeEnd, gain, startGain, blend.automation(spec), at.outgoingBpm)
 
             var mix = mixOf(current)
             var replacedMix: AutomatedMix? = null
@@ -250,7 +272,7 @@ private class LivePreview(
                     // Start both the stretcher and the DSP exactly where the queue render starts.
                     val blockEnd = if (position < fadeStart) fadeStart else loopEnd
                     val count = minOf(PREVIEW_BLOCK_FRAMES.toLong(), blockEnd - position).toInt()
-                    val a = outgoing.read(position, count)
+                    val a = blend.readOutgoing(position, count)
                     if (position < fadeStart) {
                         a.normalize(outgoingGain)
                         a.copyInto(mixed)
@@ -286,7 +308,7 @@ private class LivePreview(
                     playback.write(mixed, count) { into ->
                         val frame = from + into
                         MixPreviewPlayhead(
-                            outgoingSeconds = frame.toDouble() / rate,
+                            outgoingSeconds = at.outgoingSeconds(frame.toDouble() / rate),
                             incomingSeconds = if (frame >= fadeStart) blend.incomingFrame(frame).toDouble() / rate else null,
                         )
                     }
