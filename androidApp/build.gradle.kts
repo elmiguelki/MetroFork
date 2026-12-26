@@ -358,6 +358,8 @@ android {
 
     defaultConfig {
         applicationId = "com.metrolist.music"
+        // The watch app reads the same property: the Wear Data Layer only links apps with one package name and signature.
+        applicationIdSuffix = providers.gradleProperty("applicationIdSuffix").orNull
         minSdk = 24
         targetSdk = 37
         versionCode = 157
@@ -628,6 +630,9 @@ dependencies {
     implementation(libs.ktor.client.websockets)
     implementation(libs.okhttp)
     implementation(libs.splashscreen)
+    // Google Play services links the watch, so the FOSS flavor ships without it.
+    "standardImplementation"(libs.play.services.wearable)
+    "standardImplementation"(libs.coroutines.play.services)
 
     if (includeCrashReporting) {
         standardReleaseImplementation(libs.sentry.android.ndk)

@@ -6055,4 +6055,35 @@
     <string name="remote_api_revoke">Revoke</string>
     <!-- Translators: %1$s is the name of a client. -->
     <string name="remote_api_revoke_message">%1$s is disconnected and can no longer connect. This cannot be undone.</string>
+
+    <!-- Wear OS app. Its screens are about 200 dp wide, so keep these short. -->
+    <!-- Translators: Status on the watch while it exchanges library changes with the phone. -->
+    <string name="wear_syncing">Syncing with phone</string>
+    <!-- Translators: Action on the watch that exchanges library changes with the phone now. -->
+    <string name="wear_sync_now">Sync with phone</string>
+    <!-- Translators: Status on the watch when the last sync failed. Tapping it syncs again. -->
+    <string name="wear_sync_failed">Sync failed. Tap to retry.</string>
+    <!-- Translators: Status on the watch when Metrolist on the paired phone cannot be reached. -->
+    <string name="wear_phone_unavailable">Phone not in reach</string>
+    <!-- Translators: Empty state on the watch before the first sync. -->
+    <string name="wear_library_hint">Keep the phone with Metrolist nearby to bring your library to this watch.</string>
+    <!-- Translators: Action on the watch that opens the controls for music playing on the phone. -->
+    <string name="wear_control_phone">Control phone</string>
+    <!-- Translators: Action on the watch that continues the song and queue on the phone. -->
+    <string name="wear_play_on_phone">Play on phone</string>
+    <!-- Translators: Switch in the watch settings. When off, playback on the watch waits for headphones. -->
+    <string name="wear_use_speaker">Use watch speaker</string>
+    <!-- Translators: Shown in the watch player when playback waits for Bluetooth headphones. -->
+    <string name="wear_connect_headphones">Connect headphones</string>
+    <!-- Translators: Shown in the watch player when a song is not stored on the watch and cannot be loaded. -->
+    <string name="wear_song_unavailable">Song unavailable offline</string>
+    <!-- Translators: Download progress of a playlist on the watch. %1$d is the number of downloaded songs, %2$d the total. -->
+    <string name="wear_download_progress">%1$d of %2$d songs</string>
+    <!-- Translators: Empty state of the downloads screen on the watch. -->
+    <string name="wear_downloads_hint">Open a playlist and tap Download to play it without a connection.</string>
+    <!-- Translators: Action on the watch that tries failed song downloads again. %1$d is the number of songs. -->
+    <plurals name="wear_retry_failed">
+        <item quantity="one">Retry %1$d failed song</item>
+        <item quantity="other">Retry %1$d failed songs</item>
+    </plurals>
 </resources>

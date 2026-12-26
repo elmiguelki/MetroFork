@@ -1,0 +1,233 @@
+package com.metrolist.wear.playback
+
+import android.app.PendingIntent
+import android.content.Intent
+import androidx.annotation.OptIn
+import androidx.core.app.NotificationCompat
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.CommandButton
+import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.MediaNotification
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSessionService
+import androidx.media3.ui.WearUnsuitableOutputPlaybackSuppressionResolverListener
+import androidx.wear.ongoing.OngoingActivity
+import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import com.metrolist.wear.MainActivity
+import com.metrolist.wear.R
+import com.metrolist.wear.data.LibraryStore
+import com.metrolist.wear.download.StreamCache
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import org.koin.android.ext.android.inject
+
+@OptIn(UnstableApi::class)
+class PlaybackService : MediaSessionService() {
+    private val streams by inject<StreamCache>()
+    private val library by inject<LibraryStore>()
+    private val settings by inject<WatchSettings>()
+    private val queueStore by inject<QueueStore>()
+    private val applicationScope by inject<CoroutineScope>()
+    private val scope = MainScope()
+    private lateinit var session: MediaSession
+
+    override fun onCreate() {
+        super.onCreate()
+        val player = createPlayer()
+        restoreQueue(player)
+        session =
+            MediaSession
+                .Builder(this, player)
+                .setCallback(SessionCallback())
+                .setSessionActivity(
+                    PendingIntent.getActivity(
+                        this,
+                        0,
+                        Intent(this, MainActivity::class.java).setAction(MainActivity.ACTION_PLAYER),
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    ),
+                ).build()
+        setMediaNotificationProvider(NotificationProvider())
+        scope.launch {
+            settings.useSpeaker.drop(1).collect { replacePlayer() }
+        }
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession = session
+
+    override fun onDestroy() {
+        saveQueue()
+        scope.cancel()
+        session.player.release()
+        session.release()
+        super.onDestroy()
+    }
+
+    private fun createPlayer(): ExoPlayer {
+        val player =
+            ExoPlayer
+                .Builder(this)
+                .setMediaSourceFactory(DefaultMediaSourceFactory(SongDataSource.Factory(streams)))
+                .setAudioAttributes(
+                    AudioAttributes
+                        .Builder()
+                        .setUsage(C.USAGE_MEDIA)
+                        .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                        .build(),
+                    true,
+                ).setHandleAudioBecomingNoisy(true)
+                .setWakeMode(C.WAKE_MODE_NETWORK)
+                .setSuppressPlaybackOnUnsuitableOutput(!settings.useSpeaker.value)
+                .build()
+        player.addListener(WearUnsuitableOutputPlaybackSuppressionResolverListener(this))
+        player.addListener(PlayerListener(player))
+        return player
+    }
+
+    // The output rule is fixed when a player is built.
+    private fun replacePlayer() {
+        val previous = session.player
+        val next = createPlayer()
+        val items = List(previous.mediaItemCount, previous::getMediaItemAt)
+        next.setMediaItems(items, previous.currentMediaItemIndex, previous.currentPosition)
+        next.repeatMode = previous.repeatMode
+        next.shuffleModeEnabled = previous.shuffleModeEnabled
+        if (previous.playbackState != Player.STATE_IDLE) next.prepare()
+        next.playWhenReady = previous.playWhenReady
+        session.player = next
+        previous.release()
+    }
+
+    private fun restoreQueue(player: Player) {
+        val saved = queueStore.read()
+        if (saved.songs.isEmpty()) return
+        saved.songs.forEach(streams::register)
+        player.setMediaItems(saved.songs.map { it.toMediaItem() }, saved.index.coerceIn(saved.songs.indices), saved.positionMs)
+        player.repeatMode = saved.repeatMode
+        player.shuffleModeEnabled = saved.isShuffled
+    }
+
+    private fun saveQueue() {
+        val player = session.player
+        val queue =
+            SavedQueue(
+                songs = List(player.mediaItemCount) { player.getMediaItemAt(it).toWearSong() }.filterNotNull(),
+                index = player.currentMediaItemIndex,
+                positionMs = player.currentPosition,
+                repeatMode = player.repeatMode,
+                isShuffled = player.shuffleModeEnabled,
+            )
+        applicationScope.launch(Dispatchers.IO) { queueStore.write(queue) }
+    }
+
+    private inner class PlayerListener(
+        private val player: ExoPlayer,
+    ) : Player.Listener {
+        private var failedSongId: String? = null
+
+        override fun onEvents(
+            changed: Player,
+            events: Player.Events,
+        ) {
+            if (changed.isPlaying) failedSongId = null
+            if (events.containsAny(
+                    Player.EVENT_TIMELINE_CHANGED,
+                    Player.EVENT_MEDIA_ITEM_TRANSITION,
+                    Player.EVENT_PLAY_WHEN_READY_CHANGED,
+                    Player.EVENT_REPEAT_MODE_CHANGED,
+                    Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
+                ) && ::session.isInitialized && session.player === changed
+            ) {
+                saveQueue()
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            val songId = player.currentMediaItem?.mediaId ?: return
+            if (failedSongId != songId) {
+                failedSongId = songId
+                player.prepare()
+                return
+            }
+            // Out of reach of the phone and the internet, only songs stored on the watch can go on.
+            val next = nextStoredIndex() ?: return
+            player.seekToDefaultPosition(next)
+            player.prepare()
+        }
+
+        private fun nextStoredIndex(): Int? {
+            val timeline = player.currentTimeline
+            var index = player.currentMediaItemIndex
+            repeat(timeline.windowCount) {
+                index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
+                if (index == C.INDEX_UNSET) return null
+                if (streams.completeFile(player.getMediaItemAt(index).mediaId) != null) return index
+            }
+            return null
+        }
+    }
+
+    private inner class SessionCallback : MediaSession.Callback {
+        // Media items lose their URI on the way from a controller.
+        override fun onAddMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: List<MediaItem>,
+        ): ListenableFuture<List<MediaItem>> {
+            val songs = mediaItems.mapNotNull { it.toWearSong() ?: library.view.value.song(it.mediaId) }
+            songs.forEach(streams::register)
+            return Futures.immediateFuture(songs.map { it.toMediaItem() })
+        }
+
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            isForPlayback: Boolean,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            val saved = queueStore.read()
+            if (saved.songs.isEmpty()) return Futures.immediateFailedFuture(UnsupportedOperationException())
+            return Futures.immediateFuture(
+                MediaSession.MediaItemsWithStartPosition(
+                    saved.songs.map { it.toMediaItem() },
+                    saved.index.coerceIn(saved.songs.indices),
+                    saved.positionMs,
+                ),
+            )
+        }
+    }
+
+    /** Adds the ongoing activity, which keeps a shortcut to the player on the watch face. */
+    private inner class NotificationProvider : DefaultMediaNotificationProvider(this) {
+        init {
+            setSmallIcon(R.drawable.ic_notification)
+        }
+
+        override fun addNotificationActions(
+            mediaSession: MediaSession,
+            mediaButtons: ImmutableList<CommandButton>,
+            builder: NotificationCompat.Builder,
+            actionFactory: MediaNotification.ActionFactory,
+        ): IntArray {
+            OngoingActivity
+                .Builder(this@PlaybackService, DEFAULT_NOTIFICATION_ID, builder)
+                .setStaticIcon(R.drawable.ic_notification)
+                .setTouchIntent(checkNotNull(mediaSession.sessionActivity))
+                .build()
+                .apply(this@PlaybackService)
+            return super.addNotificationActions(mediaSession, mediaButtons, builder, actionFactory)
+        }
+    }
+}
