@@ -48,6 +48,8 @@ import com.metrolist.shared.generated.resources.credits_license_desc
 import com.metrolist.shared.generated.resources.credits_license_name
 import com.metrolist.shared.generated.resources.credits_lyrics_ui_services
 import com.metrolist.shared.generated.resources.credits_macos_developer
+import com.metrolist.shared.generated.resources.credits_main_developer
+import com.metrolist.shared.generated.resources.credits_main_developer_section
 import com.metrolist.shared.generated.resources.credits_multiplatform_developer
 import com.metrolist.shared.generated.resources.credits_wearos_designer
 import com.metrolist.shared.generated.resources.credits_windows_developer
@@ -67,9 +69,11 @@ import org.jetbrains.compose.resources.stringResource as sharedStringResource
 fun rememberAboutScreenText(): AboutScreenText =
     AboutScreenText(
         title = sharedStringResource(Res.string.about),
+        mainDeveloperSection = sharedStringResource(Res.string.credits_main_developer_section),
         creatorSection = sharedStringResource(Res.string.credits_creator_section),
         leadsSection = sharedStringResource(Res.string.credits_leads_section),
         collaborators = sharedStringResource(Res.string.credits_collaborators_section),
+        mainDeveloperRole = sharedStringResource(Res.string.credits_main_developer),
         creatorRole = sharedStringResource(Res.string.credits_creator),
         androidLeadRole = sharedStringResource(Res.string.credits_android_lead),
         desktopLeadRole = sharedStringResource(Res.string.credits_desktop_lead),
@@ -90,6 +94,7 @@ fun rememberAboutScreenText(): AboutScreenText =
     )
 
 enum class AboutContributorRole {
+    MAIN_DEVELOPER,
     CREATOR,
     ANDROID_LEAD,
     DESKTOP_LEAD,
@@ -132,7 +137,15 @@ data class AboutContributor(
 }
 
 object AboutContributors {
-    val lead: AboutContributor =
+    val mainDeveloper: AboutContributor =
+        AboutContributor(
+            name = "Miguelki",
+            role = AboutContributorRole.MAIN_DEVELOPER,
+            githubHandle = "elmiguelki",
+            avatarShape = AboutAvatarShape.COOKIE_9_SIDED,
+        )
+
+    val creator: AboutContributor =
         AboutContributor(
             name = "Mo Agamy",
             role = AboutContributorRole.CREATOR,
@@ -223,7 +236,7 @@ object AboutContributors {
             ),
         ).sortedBy { it.name.lowercase() }
 
-    val all: List<AboutContributor> = listOf(lead) + leads + collaborators
+    val all: List<AboutContributor> = listOf(mainDeveloper, creator) + leads + collaborators
 }
 
 enum class AboutCommunityLinkKind {
@@ -242,17 +255,19 @@ val aboutCommunityLinks: List<AboutCommunityLink> =
     listOf(
         AboutCommunityLink(AboutCommunityLinkKind.DISCORD, "https://discord.com/invite/zrdbeRG2Mt"),
         AboutCommunityLink(AboutCommunityLinkKind.TELEGRAM, "https://t.me/metrolistapp"),
-        AboutCommunityLink(AboutCommunityLinkKind.REPOSITORY, "https://github.com/MetrolistGroup/Metrolist"),
+        AboutCommunityLink(AboutCommunityLinkKind.REPOSITORY, "https://github.com/elmiguelki/MetroFork"),
     )
 
 val aboutLicenseLink: AboutCommunityLink =
-    AboutCommunityLink(AboutCommunityLinkKind.LICENSE, "https://github.com/MetrolistGroup/Metrolist/blob/main/LICENSE")
+    AboutCommunityLink(AboutCommunityLinkKind.LICENSE, "https://github.com/elmiguelki/MetroFork/blob/main/LICENSE")
 
 data class AboutScreenText(
     val title: String,
+    val mainDeveloperSection: String,
     val creatorSection: String,
     val leadsSection: String,
     val collaborators: String,
+    val mainDeveloperRole: String,
     val creatorRole: String,
     val androidLeadRole: String,
     val desktopLeadRole: String,
@@ -273,6 +288,7 @@ data class AboutScreenText(
 ) {
     fun roleLabel(role: AboutContributorRole): String =
         when (role) {
+            AboutContributorRole.MAIN_DEVELOPER -> mainDeveloperRole
             AboutContributorRole.CREATOR -> creatorRole
             AboutContributorRole.ANDROID_LEAD -> androidLeadRole
             AboutContributorRole.DESKTOP_LEAD -> desktopLeadRole
@@ -330,6 +346,7 @@ fun AuthorInfoSheet(
 ) {
     val roleLabel =
         when (contributor.role) {
+            AboutContributorRole.MAIN_DEVELOPER -> sharedStringResource(Res.string.credits_main_developer)
             AboutContributorRole.CREATOR -> sharedStringResource(Res.string.credits_creator)
             AboutContributorRole.ANDROID_LEAD -> sharedStringResource(Res.string.credits_android_lead)
             AboutContributorRole.DESKTOP_LEAD -> sharedStringResource(Res.string.credits_desktop_lead)

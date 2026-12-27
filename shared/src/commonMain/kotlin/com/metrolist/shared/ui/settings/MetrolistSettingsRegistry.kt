@@ -163,6 +163,7 @@ fun rememberMetrolistSettingsRegistry(
 
                     SettingsPageId.ABOUT -> {
                         listOf(
+                            Res.string.credits_main_developer_section,
                             Res.string.credits_creator_section,
                             Res.string.credits_collaborators_section,
                             Res.string.brand_github,
