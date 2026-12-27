@@ -111,7 +111,6 @@ fun DesktopOnboarding(onComplete: (sendCrashReports: Boolean, openLogin: Boolean
         remember {
             buildList {
                 add(OnboardingPage.WELCOME)
-                if (isCrashReportingAvailable()) add(OnboardingPage.CRASH_REPORTS)
                 add(OnboardingPage.LANGUAGE_LYRICS)
                 add(OnboardingPage.PLAYBACK)
                 add(OnboardingPage.FINISH)

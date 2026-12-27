@@ -22,7 +22,6 @@ import androidx.compose.ui.platform.LocalContext
 import com.metrolist.android.extensions.findActivity
 import com.metrolist.android.locale.AppLocale
 import com.metrolist.android.locale.rememberAppLanguageChoices
-import com.metrolist.android.utils.isAndroidCrashReportingAvailable
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.back
 import com.metrolist.shared.generated.resources.brand_discord
@@ -88,7 +87,6 @@ internal fun OnboardingScreen(
                 add(OnboardingPage.WELCOME)
                 if (hasLegacyInstallation && !libraryStartedFresh) add(OnboardingPage.MIGRATION)
                 if (hasLegacyInstallation && !libraryStartedFresh) add(OnboardingPage.MIGRATION_COMPLETE)
-                if (isAndroidCrashReportingAvailable()) add(OnboardingPage.CRASH_REPORTS)
                 add(OnboardingPage.NOTIFICATIONS)
                 add(OnboardingPage.LANGUAGE_LYRICS)
                 add(OnboardingPage.PLAYBACK)
@@ -140,8 +138,7 @@ internal fun OnboardingScreen(
                 if (startingFresh) {
                     libraryStartedFresh = true
                     error = null
-                    currentPageName =
-                        if (isAndroidCrashReportingAvailable()) OnboardingPage.CRASH_REPORTS.name else OnboardingPage.NOTIFICATIONS.name
+                    currentPageName = OnboardingPage.NOTIFICATIONS.name
                 } else {
                     nextPage()
                 }
