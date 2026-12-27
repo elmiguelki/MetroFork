@@ -88,6 +88,7 @@ class JmDnsCastDiscovery(
                             event.info.port,
                             event.info.getPropertyString(protocol.mdnsNameKey()),
                             event.info.getPropertyString(protocol.mdnsLocationKey()),
+                            event.info.getPropertyString(MDNS_CAPABILITIES_KEY),
                         ) ?: return
                     foundDevices.add(device.id)
                     onDeviceFound(device)

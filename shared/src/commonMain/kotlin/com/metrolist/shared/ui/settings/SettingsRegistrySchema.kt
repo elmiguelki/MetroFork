@@ -63,6 +63,8 @@ enum class SettingsPageId {
     DISCORD,
     SCROBBLING,
     DEVICE_CONNECT,
+    SPOTIFY_CONNECT,
+    WATCH_APP,
     REMOTE_API,
     LISTEN_TOGETHER,
     EQUALIZER,

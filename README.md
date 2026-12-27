@@ -10,6 +10,8 @@ This is a fork of [Metrolist](https://github.com/MetrolistGroup/Metrolist), a Ma
 
 Browse your playlists, keep them offline, play music on the watch and control the phone's player. Changes sync with the phone.
 
+The player on the watch shows what plays elsewhere, or what the watch plays by itself. Tap the device name to move the music between the watch, the phone, your Spotify devices and cast receivers. The phone's device menu also lists the watch.
+
 The watch app needs Wear OS 3 or later. **This fork's phone app must also be installed on the phone connected to the watch.** The official Metrolist app cannot link with it, but both can stay installed on the phone.
 
 ### Smart shuffle
@@ -29,12 +31,30 @@ An endless session picked from what you listen to. Ask for an artist, song, genr
 
 An AI service can optionally pick songs for your requests and write what the DJ says. It then receives your requests and the titles and artists of the songs.
 
+### Spotify devices
+
+Metrolist can join the devices of your Spotify account:
+
+- **In Spotify:** the phone appears as *Metrolist (phone name)* with the song it plays, and other Spotify apps can control it. The watch appears as a device of its own while it plays by itself.
+- **In Metrolist:** the player shows what Spotify plays on another device, such as a computer. You can control it, or move the music to the phone or the watch and back.
+
+To turn it on, open **Settings > Integrations > Spotify** on the phone, turn on **Show in Spotify** and sign in. The watch uses the phone's connection.
+
+Good to know:
+
+- Metrolist plays the music from YouTube Music, not from Spotify. A song can only move between them if both services have it.
+- Nothing is added to your Spotify listening history.
+- The connection starts when you open Metrolist. If Spotify starts playing while Metrolist is closed, no notification appears until you open it.
+
+> [!CAUTION]
+> This is off by default. Spotify has no official way to do this and its terms do not allow it, so it could suspend your account. Consider using a secondary account. It may also stop working at any time.
+
 ## Installation
 
 Download both APKs from the [latest release](https://github.com/elmiguelki/Metrolist/releases/latest).
 
 1. Install the phone APK on your Android phone.
-2. Install the watch APK on the watch with `adb install`, using wireless debugging.
+2. Install the watch app from **Settings > Integrations > Watch app** on the phone, which guides you through it. You can also install the watch APK with `adb install`, using wireless debugging.
 3. Open Metrolist on the phone, then on the watch. Your playlists sync automatically.
 
 Without a watch, you only need the phone APK. New texts appear in English until they are translated.

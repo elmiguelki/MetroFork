@@ -1,5 +1,7 @@
 package com.metrolist.shared.wear
 
+import com.metrolist.shared.cast.CastDeviceKind
+import com.metrolist.shared.cast.CastProtocol
 import com.metrolist.shared.model.AlbumTiny
 import com.metrolist.shared.model.ArtistTiny
 import com.metrolist.shared.model.SongItem
@@ -22,10 +24,21 @@ object WearProtocol {
     const val REVISION_KEY = "revision"
     const val NOW_PLAYING_PATH = "/metrolist/now-playing"
     const val SONG_KEY = "song"
+    const val PLAYING_KEY = "playing"
+
+    /** A message from the phone with the [WearRemoteCommand.PlayQueue] that the watch should play. */
+    const val PLAY_PATH = "/metrolist/play"
+
+    /** The host of the link that opens the player on the watch. Its scheme is the app's package name. */
+    const val PLAYER_LINK_HOST = "player"
     const val OP_SYNC = "sync"
     const val OP_SONG = "song"
     const val OP_REMOTE = "remote"
+    const val OP_PLAYER = "player"
     const val LIKED_PLAYLIST_ID = "LM"
+
+    /** The watch itself, among the [WearDevice]s. */
+    const val WATCH_DEVICE_ID = "wear"
 
     /** Marks a playlist created on the watch until the phone reports its stored ID. */
     const val PENDING_PLAYLIST_PREFIX = "watch:"
@@ -34,6 +47,8 @@ object WearProtocol {
         Json {
             ignoreUnknownKeys = true
             encodeDefaults = false
+            // The other app may be newer and know more devices.
+            coerceInputValues = true
         }
 }
 
@@ -170,10 +185,37 @@ data class WearRemoteState(
     val isLiked: Boolean = false,
     val volume: Float = 0f,
     val dj: WearDjState = WearDjState(),
+    /** The other device that plays the song, or null when the phone plays it itself. */
+    val deviceName: String? = null,
     /** The current song and what follows it. Null when it did not change, or when the watch did not ask for it. */
     val queue: List<WearQueueEntry>? = null,
+    /** Where the music can play, without the watch. Sent like [queue]. */
+    val devices: List<WearDevice>? = null,
     /** How many commands of this channel the phone has run. */
     val completedCommands: Int = 0,
+)
+
+@Serializable
+data class WearDevice(
+    val id: String,
+    val name: String,
+    val protocol: CastProtocol? = null,
+    val kind: CastDeviceKind? = null,
+    val isActive: Boolean = false,
+)
+
+/** What the watch plays by itself. The position is the one at the time of sending. */
+@Serializable
+data class WearPlayerState(
+    val deviceName: String = "",
+    val song: WearSong? = null,
+    val isPlaying: Boolean = false,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val isShuffled: Boolean = false,
+    val isSmartShuffled: Boolean = false,
+    val repeatMode: Int = 0,
+    val volume: Float = 0f,
 )
 
 @Serializable
@@ -199,6 +241,24 @@ data class WearDjState(
 
 @Serializable
 sealed interface WearRemoteCommand {
+    /** Unlike [TogglePlay], this is safe to send while the shown state is out of date. */
+    @Serializable
+    @SerialName("set_playing")
+    data class SetPlaying(
+        val isPlaying: Boolean,
+    ) : WearRemoteCommand
+
+    @Serializable
+    @SerialName("seek")
+    data class SeekTo(
+        val positionMs: Long,
+    ) : WearRemoteCommand
+
+    /** Asks the watch to continue its queue on the phone. */
+    @Serializable
+    @SerialName("move_to_phone")
+    data object MoveToPhone : WearRemoteCommand
+
     @Serializable
     @SerialName("toggle")
     data object TogglePlay : WearRemoteCommand
@@ -267,6 +327,18 @@ sealed interface WearRemoteCommand {
     @Serializable
     @SerialName("show_queue")
     data object ShowQueue : WearRemoteCommand
+
+    /** Adds the devices to the states of this channel. */
+    @Serializable
+    @SerialName("show_devices")
+    data object ShowDevices : WearRemoteCommand
+
+    /** Continues the music on another device. */
+    @Serializable
+    @SerialName("play_on")
+    data class PlayOn(
+        val deviceId: String,
+    ) : WearRemoteCommand
 
     @Serializable
     @SerialName("skip_to")

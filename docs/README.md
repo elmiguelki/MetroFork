@@ -27,6 +27,7 @@ Read these when working on the corresponding feature. They are not prerequisites
 | DJ sessions, themes and blending | [DJ](dj.md) |
 | Watch app, phone link and offline playlists | [Wear OS](wear-os.md) |
 | Device pairing and remote playback | [Device Connect](device-connect.md) |
+| Spotify devices, remote playback and handover | [Spotify Connect](spotify-connect.md) |
 | Script and AI assistant access, JSON endpoints and the MCP adapter | [Remote API](remote-api.md) |
 | Shared rooms, codecs and invitation links | [Listen Together](listen-together.md) |
 | Lyrics translation models and their monthly update | [AI translation models](ai-translation-models.md) |

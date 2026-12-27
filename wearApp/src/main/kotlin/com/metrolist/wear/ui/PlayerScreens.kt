@@ -3,6 +3,7 @@ package com.metrolist.wear.ui
 import android.content.Context
 import android.media.AudioManager
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -23,6 +25,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -30,6 +33,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,6 +62,7 @@ import com.metrolist.shared.generated.resources.next
 import com.metrolist.shared.generated.resources.not_playing
 import com.metrolist.shared.generated.resources.pause
 import com.metrolist.shared.generated.resources.play
+import com.metrolist.shared.generated.resources.playing_on_device
 import com.metrolist.shared.generated.resources.previous
 import com.metrolist.shared.generated.resources.queue
 import com.metrolist.shared.generated.resources.repeat_mode_all
@@ -69,6 +74,8 @@ import com.metrolist.shared.generated.resources.unlike
 import com.metrolist.shared.generated.resources.voice_search_prompt
 import com.metrolist.shared.generated.resources.volume
 import com.metrolist.shared.generated.resources.wear_connect_headphones
+import com.metrolist.shared.generated.resources.wear_on_phone
+import com.metrolist.shared.generated.resources.wear_on_watch
 import com.metrolist.shared.generated.resources.wear_phone_unavailable
 import com.metrolist.shared.generated.resources.wear_song_unavailable
 import com.metrolist.shared.ui.icons.MetrolistIcons
@@ -76,6 +83,7 @@ import com.metrolist.shared.utils.sizedArtworkUrl
 import com.metrolist.shared.wear.WearRemoteCommand
 import com.metrolist.shared.wear.WearSong
 import com.metrolist.wear.data.LibraryStore
+import com.metrolist.wear.playback.ActivePlayer
 import com.metrolist.wear.playback.PlaybackClient
 import com.metrolist.wear.sync.PhoneRemote
 import kotlinx.coroutines.delay
@@ -86,8 +94,15 @@ import kotlin.math.abs
 
 private const val ROTARY_STEP_PX = 48f
 
+/** What plays: on this watch, or on another device. */
 @Composable
 fun PlayerScreen(navigator: Navigator) {
+    val isElsewhere by koinInject<ActivePlayer>().isElsewhere.collectAsState()
+    if (isElsewhere) RemoteScreen(navigator) else LocalPlayer(navigator)
+}
+
+@Composable
+private fun LocalPlayer(navigator: Navigator) {
     val context = LocalContext.current
     val library = koinInject<LibraryStore>()
     val player = koinInject<PlaybackClient>()
@@ -117,6 +132,8 @@ fun PlayerScreen(navigator: Navigator) {
         onVolume = { direction ->
             audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
         },
+        device = stringResource(Res.string.wear_on_watch),
+        onDevice = navigator::devices,
     ) {
         if (view.isSynced) LikeButton(isLiked) { library.setLiked(song, !isLiked) }
         SmallButton(MetrolistIcons.AutoMirrored.Filled.QueueMusic, stringResource(Res.string.queue), navigator::queue)
@@ -150,6 +167,8 @@ fun RemoteScreen(navigator: Navigator) {
     PlayerLayout(
         song = song,
         message = djMessage(current.dj.status),
+        device = current.deviceName?.let { stringResource(Res.string.playing_on_device, it) } ?: stringResource(Res.string.wear_on_phone),
+        onDevice = navigator::devices,
         isPlaying = current.isPlaying,
         isBuffering = false,
         progress = { if (current.durationMs > 0L) current.positionMs.toFloat() / current.durationMs else 0f },
@@ -185,7 +204,7 @@ fun RemoteQueueScreen(navigator: Navigator) {
     val queue by remote.queue.collectAsState()
     val isUnavailable by remote.isUnavailable.collectAsState()
     val lifecycle = LocalLifecycleOwner.current
-    LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { remote.observe(withQueue = true) } }
+    LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { remote.observe(WearRemoteCommand.ShowQueue) } }
     val entries = queue
     if (isUnavailable || entries == null) {
         Message(stringResource(if (isUnavailable) Res.string.wear_phone_unavailable else Res.string.loading))
@@ -270,6 +289,8 @@ private fun PlayerLayout(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onVolume: (Int) -> Unit,
+    device: String,
+    onDevice: () -> Unit,
     actions: @Composable () -> Unit,
 ) {
     val focus = remember { FocusRequester() }
@@ -316,6 +337,23 @@ private fun PlayerLayout(
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center,
                     )
+                    Row(
+                        Modifier
+                            .clip(CircleShape)
+                            .clickable(role = Role.Button, onClick = onDevice)
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(MetrolistIcons.Outlined.Devices, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.primary)
+                        Text(
+                            device,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
                 Row(
                     Modifier.fillMaxWidth(),

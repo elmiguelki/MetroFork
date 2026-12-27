@@ -21,8 +21,10 @@ import androidx.compose.ui.platform.LocalContext
 import com.metrolist.android.LocalMiniPlayerBottomInset
 import com.metrolist.android.deviceconnect.AndroidDeviceConnect
 import com.metrolist.android.playback.LocalPlayerConnection
+import com.metrolist.android.spotifyconnect.rememberSpotifyConnectSettingsHost
 import com.metrolist.android.ui.screens.rememberDeviceConnectSettingsHost
 import com.metrolist.android.utils.copyToClipboard
+import com.metrolist.android.wear.rememberWatchAppSettingsHost
 import com.metrolist.shared.discord.DiscordRpcManager
 import com.metrolist.shared.discord.openDiscordUrl
 import com.metrolist.shared.generated.resources.Res
@@ -57,6 +59,18 @@ fun IntegrationsScreen(
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             localNetworkResult?.invoke(granted)
             localNetworkResult = null
+        }
+
+    val requestLocalNetwork: ((onResult: (Boolean) -> Unit) -> Unit)? =
+        localNetworkPermission?.let { permission ->
+            { onResult ->
+                if (AndroidDeviceConnect.canUseLocalNetwork(context)) {
+                    onResult(true)
+                } else {
+                    localNetworkResult = onResult
+                    localNetworkLauncher.launch(permission)
+                }
+            }
         }
 
     LaunchedEffect(discordLoginInProgress) {
@@ -100,19 +114,11 @@ fun IntegrationsScreen(
                         }
                 },
                 deviceConnect = rememberDeviceConnectSettingsHost(),
+                spotifyConnect = rememberSpotifyConnectSettingsHost(),
+                watchApp = rememberWatchAppSettingsHost(requestLocalNetwork),
                 onOpenListenTogether = onNavigateToListenTogether,
                 onOpenUrl = { url -> val _ = runCatching { context.openDiscordUrl(url) } },
-                onRequestLocalNetworkAccess =
-                    localNetworkPermission?.let { permission ->
-                        { onResult ->
-                            if (AndroidDeviceConnect.canUseLocalNetwork(context)) {
-                                onResult(true)
-                            } else {
-                                localNetworkResult = onResult
-                                localNetworkLauncher.launch(permission)
-                            }
-                        }
-                    },
+                onRequestLocalNetworkAccess = requestLocalNetwork,
                 onCopyText = { label, text -> context.copyToClipboard(label, text, copiedMessage) },
                 onCopySensitiveText = { label, text -> context.copyToClipboard(label, text, copiedMessage, sensitive = true) },
                 onMessage = { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() },

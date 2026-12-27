@@ -5,11 +5,15 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.MarqueeDefaults
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -21,6 +25,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
@@ -43,6 +48,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
@@ -53,16 +59,23 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.metrolist.shared.cast.CastDeviceKind
+import com.metrolist.shared.cast.CastState
 import com.metrolist.shared.generated.resources.Res
+import com.metrolist.shared.generated.resources.playing_on_device
 import com.metrolist.shared.generated.resources.unknown_artist
 import com.metrolist.shared.generated.resources.view_artist
 import com.metrolist.shared.model.ArtistTiny
+import com.metrolist.shared.playback.LocalPlayerSession
 import com.metrolist.shared.settings.displayName
+import com.metrolist.shared.settings.displayNames
 import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.components.CollectionPreviews
 import com.metrolist.shared.ui.components.ExplicitBadge
 import com.metrolist.shared.ui.components.LocalVisualWorkActive
 import com.metrolist.shared.ui.components.animateMarquee
+import com.metrolist.shared.ui.components.icon
+import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.tv.tvLinkContentColor
 import com.metrolist.shared.ui.tv.tvLinkHighlight
 import kotlinx.coroutines.delay
@@ -123,6 +136,69 @@ fun PlayerArtistLine(
     initialDelayMillis: Int = 3000,
     fallbackText: String = stringResource(Res.string.unknown_artist),
     isExplicit: Boolean = false,
+) {
+    val device by LocalPlayerSession.current?.castState?.collectAsState() ?: remember { mutableStateOf(CastState()) }
+    val deviceName = device.device?.name?.takeIf { device.isConnected }
+    if (deviceName == null) {
+        ArtistRow(artists, onNavigateToArtist, style, color, modifier, centered, iterations, initialDelayMillis, fallbackText, isExplicit)
+        return
+    }
+    Column(horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start) {
+        ArtistRow(artists, onNavigateToArtist, style, color, modifier, centered, iterations, initialDelayMillis, fallbackText, isExplicit)
+        PlaybackDeviceLabel(deviceName, device.device?.kind, color)
+    }
+}
+
+/** Opens the devices to play on. Null where the player cannot show them. */
+val LocalOpenPlaybackDevices = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+@Composable
+private fun PlaybackDeviceLabel(
+    name: String,
+    kind: CastDeviceKind?,
+    color: Color,
+) {
+    val openDevices = LocalOpenPlaybackDevices.current
+    Row(
+        modifier =
+            Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(enabled = openDevices != null, role = Role.Button) { openDevices?.invoke() }
+                .padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(kind.icon ?: MetrolistIcons.Outlined.Devices, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
+        Text(
+            stringResource(Res.string.playing_on_device, name),
+            style = MaterialTheme.typography.labelLarge,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** The artists, after the other device that plays the song, if any. */
+@Composable
+fun List<ArtistTiny>.playbackSubtitle(fallback: String = ""): String {
+    val state by LocalPlayerSession.current?.castState?.collectAsState() ?: remember { mutableStateOf(CastState()) }
+    val names = displayNames().ifBlank { fallback }
+    return listOfNotNull(state.device?.name?.takeIf { state.isConnected }, names).filter(String::isNotBlank).joinToString(" • ")
+}
+
+@Composable
+private fun ArtistRow(
+    artists: List<ArtistTiny>?,
+    onNavigateToArtist: (String) -> Unit,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier,
+    centered: Boolean,
+    iterations: Int,
+    initialDelayMillis: Int,
+    fallbackText: String,
+    isExplicit: Boolean,
 ) {
     Row(
         modifier = modifier,

@@ -228,6 +228,7 @@ class JvmCastManager(
                                     CastProtocol.DLNA, CastProtocol.SONOS -> DlnaSession(scope, requireNotNull(device.endpoint))
                                     CastProtocol.SENDSPIN -> SendspinPlayerSession(scope, device, sendspinCredentials())
                                     CastProtocol.SENDSPIN_SERVER -> SendspinSourceSession(scope, device, sendspinCredentials(), appVersion)
+                                    CastProtocol.SPOTIFY, CastProtocol.METROLIST -> error("Not a cast receiver")
                                 }
                             session = nextSession
                             nextProxy to nextSession
@@ -969,6 +970,22 @@ fun CastProtocol.mdnsNameKey(): String = if (isSendspin) "name" else "fn"
 
 fun CastProtocol.mdnsLocationKey(): String = if (isSendspin) "path" else "location"
 
+/** The TXT key of a Google Cast receiver's capabilities. */
+const val MDNS_CAPABILITIES_KEY = "ca"
+
+private fun mdnsDeviceKind(
+    protocol: CastProtocol,
+    capabilities: String?,
+): CastDeviceKind? =
+    when {
+        protocol == CastProtocol.SONOS || protocol == CastProtocol.SENDSPIN -> CastDeviceKind.SPEAKER
+
+        protocol != CastProtocol.GOOGLE_CAST -> null
+
+        // The lowest bit stands for video output.
+        else -> capabilities?.toIntOrNull()?.let { if (it and 1 != 0) CastDeviceKind.TV else CastDeviceKind.SPEAKER }
+    }
+
 fun mdnsCastDevice(
     protocol: CastProtocol,
     serviceName: String,
@@ -976,6 +993,7 @@ fun mdnsCastDevice(
     port: Int,
     friendlyName: String?,
     location: String?,
+    capabilities: String? = null,
 ): CastDevice? {
     val id = mdnsCastDeviceId(protocol, serviceName)
     if (protocol.isSendspin && location?.let(::isSendspinPath) != true) return null
@@ -989,6 +1007,7 @@ fun mdnsCastDevice(
             host,
             port,
             location.takeIf { protocol.isSendspin },
+            mdnsDeviceKind(protocol, capabilities),
         )
     }
 
@@ -1001,7 +1020,7 @@ fun mdnsCastDevice(
     if (!uri.scheme.equals("http", true) || uri.userInfo != null || uri.host !in hosts) return null
     val httpPort = if (uri.port == -1) 80 else uri.port
     if (httpPort !in 1..65535) return null
-    return CastDevice(id, serviceName, protocol, uri.host, httpPort, endpoint)
+    return CastDevice(id, serviceName, protocol, uri.host, httpPort, endpoint, CastDeviceKind.SPEAKER)
 }
 
 internal fun parseSsdpLocation(response: String): String? {

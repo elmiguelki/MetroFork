@@ -27,3 +27,7 @@
 
 # BeatWeave's own ONNX backend stays unused; Mix runs MixBeatModel instead.
 -dontwarn ai.onnxruntime.**
+
+# Native code pairs with the watch through these classes.
+-keep class io.github.muntashirakon.crypto.spake2.** { *; }
+-dontwarn javax.naming.**

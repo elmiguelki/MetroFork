@@ -105,6 +105,8 @@ data class SharedIntegrationsHost(
     val onStartDiscordLogin: (DiscordAuthSession) -> Unit,
     val onDiscordSettingsChanged: () -> Unit = {},
     val deviceConnect: DeviceConnectSettingsHost? = null,
+    val spotifyConnect: SpotifyConnectSettingsHost? = null,
+    val watchApp: WatchAppSettingsHost? = null,
     val listenTogetherManager: ListenTogetherManager? = null,
     val onOpenListenTogether: (() -> Unit)? = null,
     val onOpenUrl: (String) -> Unit = {},
@@ -701,6 +703,8 @@ private fun buildIntegrationsRegistry(
     }
 
     host.deviceConnect?.let { builder.deviceConnectPage(it) }
+    host.spotifyConnect?.let { builder.spotifyConnectPage(it) }
+    host.watchApp?.let { builder.watchAppPage(it) }
     if (remoteApiSupported) {
         builder.remoteApiPage(host.onCopyText, host.onCopySensitiveText, host.onRequestLocalNetworkAccess, host.onMessage)
     }
@@ -754,6 +758,8 @@ private fun buildIntegrationsRegistry(
             SettingsPageId.DISCORD,
             SettingsPageId.SCROBBLING,
             SettingsPageId.DEVICE_CONNECT.takeIf { host.deviceConnect != null },
+            SettingsPageId.SPOTIFY_CONNECT.takeIf { host.spotifyConnect != null },
+            SettingsPageId.WATCH_APP.takeIf { host.watchApp != null },
             SettingsPageId.REMOTE_API.takeIf { remoteApiSupported },
             SettingsPageId.LISTEN_TOGETHER.takeIf { host.listenTogetherManager != null || host.onOpenListenTogether != null },
             SettingsPageId.CAR_LIGHTS.takeIf { host.carLightsSettings != null },

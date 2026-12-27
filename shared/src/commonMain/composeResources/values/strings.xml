@@ -2018,6 +2018,53 @@
     <!-- Translators: Heading for release notes in the update settings. %1$s is the app version. -->
     <string name="updates_release_notes_title">What\u0027s new in Metrolist %1$s</string>
 
+    <!-- Spotify Connect: lists Metrolist among the devices of the user's Spotify account. -->
+    <string name="spotify_connect_enable">Show in Spotify</string>
+    <!-- Translators: %1$s is the name this device has in Spotify, such as "Metrolist (Pixel 9)". -->
+    <string name="spotify_connect_summary">Appears as %1$s in the device list of your Spotify apps, with the song that plays here.</string>
+    <!-- Translators: Warning shown before the user turns on Show in Spotify. -->
+    <string name="spotify_connect_warning">Spotify offers no official way to do this, and its terms do not allow it. Spotify could suspend your account, so consider using a secondary one. It may also stop working at any time.\n\nSongs that Spotify does not have are not shown there, and nothing is added to your listening history.</string>
+    <!-- Translators: Button that accepts the risk to the Spotify account and turns the feature on. -->
+    <string name="spotify_connect_warning_accept">Turn on anyway</string>
+    <!-- Translators: Heading for the state of the connection to Spotify. -->
+    <string name="spotify_connect_status">Connection</string>
+    <string name="spotify_connect_status_connecting">Connecting to Spotify\u2026</string>
+    <string name="spotify_connect_status_connected">Connected to Spotify</string>
+    <string name="spotify_connect_status_refused">Spotify does not accept this device</string>
+    <!-- Translators: %1$s is the name of the device that Spotify plays on. -->
+    <string name="spotify_connect_elsewhere">Spotify plays on %1$s</string>
+    <!-- Translators: Shown in the player. %1$s is the name of the other device that plays the song, such as a computer or a speaker. -->
+    <string name="playing_on_device">Playing on %1$s</string>
+    <!-- Translators: Shown when Spotify rejects a control, for example because the account's plan does not allow it. -->
+    <string name="spotify_connect_command_failed">Spotify did not accept this action</string>
+    <!-- Translators: Shown on the phone when it could not move the music to the watch. -->
+    <string name="watch_play_failed">Could not play this on the watch</string>
+    <!-- Translators: Settings page that installs the Wear OS version of Metrolist on the user's watch. -->
+    <string name="watch_app_title">Watch app</string>
+    <string name="watch_app_overview">Install Metrolist on a Wear OS watch</string>
+    <string name="watch_app_install">Install or update on the watch</string>
+    <string name="watch_app_install_desc">Downloads the latest version from GitHub</string>
+    <!-- Translators: Steps on a Wear OS watch. "Developer options", "Wireless debugging" and "Pair new device" are names in the watch's settings; use the names Wear OS has in your language. -->
+    <string name="watch_app_steps">1. Connect the watch and this phone to the same Wi-Fi network.\n2. On the watch, open Settings > Developer options and turn on Wireless debugging. If you do not see Developer options, tap the software version seven times in the watch information.\n3. The first time, tap Pair new device on the watch and type its code here.</string>
+    <string name="watch_app_code">Pairing code</string>
+    <string name="watch_app_code_desc">Leave it empty if this phone is already paired</string>
+    <string name="watch_app_start">Install</string>
+    <string name="watch_app_pairing">Pairing with the watch…</string>
+    <string name="watch_app_connecting">Looking for the watch…</string>
+    <!-- Translators: %1$d is a percentage from 0 to 100. -->
+    <string name="watch_app_downloading">Downloading: %1$d%%</string>
+    <!-- Translators: %1$d is a percentage from 0 to 100. -->
+    <string name="watch_app_installing">Sending to the watch: %1$d%%</string>
+    <!-- Translators: %1$s is a version number. -->
+    <string name="watch_app_done">Version %1$s is on the watch. You can turn off Wireless debugging now.</string>
+    <string name="watch_app_error_not_found">No watch found. Check that Wireless debugging is on and both devices use the same Wi-Fi network.</string>
+    <string name="watch_app_error_not_paired">The watch is not paired. Tap Pair new device on the watch and type its code.</string>
+    <string name="watch_app_error_pairing">Could not pair. Keep the pairing screen open on the watch and check the code.</string>
+    <string name="watch_app_error_download">Could not download the watch app from GitHub</string>
+    <string name="watch_app_error_signature">The watch has a Metrolist version signed with another key. Uninstall it on the watch and try again.</string>
+    <string name="watch_app_error_install">The watch did not finish the installation. Try again.</string>
+    <string name="spotify_connect_elsewhere_none">Spotify is not playing on any device</string>
+
     <!-- Device Connect (LAN P2P, Spotify Connect-like) -->
     <!-- Translators: Heading for device connect in the Device Connect. -->
     <string name="device_connect_title">Device Connect</string>
@@ -6131,6 +6178,8 @@
     <string name="settings_discord_overview">Profile activity, templates and link buttons</string>
     <string name="settings_lastfm_overview">Listening reports, now-playing status and timing</string>
     <string name="settings_listen_together_overview">Server, join requests and song suggestions</string>
+    <!-- Translators: Supporting text beneath Spotify in the integration settings. -->
+    <string name="settings_spotify_connect_overview">See and control playback between Metrolist and Spotify</string>
     <string name="settings_device_connect_overview">Nearby devices, pairing and remote playback</string>
     <string name="settings_release_overview">Release notes and installation options</string>
     <string name="settings_notification_access_summary">Choose which notifications Android allows for Metrolist</string>

@@ -19,6 +19,9 @@ interface PhoneLink {
 
     /** Throws [PhoneUnavailableException] when the phone is out of reach or does not have this app. */
     suspend fun open(operation: String): WearConnection
+
+    /** What the paired phone calls this watch, or null when it is not known. */
+    suspend fun watchName(): String?
 }
 
 class DataLayerPhoneLink(
@@ -41,6 +44,22 @@ class DataLayerPhoneLink(
         }
     }
 
+    override suspend fun watchName(): String? =
+        try {
+            Wearable
+                .getNodeClient(context)
+                .localNode
+                .await()
+                .displayName
+                .replace(PAIRING_CODE, "")
+                .ifBlank { null }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Timber.d(error, "The watch name is not available")
+            null
+        }
+
     private suspend fun phoneNodeId(): String? =
         try {
             val nodes =
@@ -56,4 +75,9 @@ class DataLayerPhoneLink(
             Timber.d(error, "Wear Data Layer unavailable")
             null
         }
+
+    private companion object {
+        /** Wear OS adds the last digits of the address, as in "Galaxy Watch8 (AB12)". */
+        val PAIRING_CODE = Regex(""" \([0-9A-Z]{4}\)$""")
+    }
 }

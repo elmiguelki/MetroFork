@@ -49,7 +49,7 @@ class MainActivity : ComponentActivity() {
 
     private fun Intent.screen(): String? =
         when (action) {
-            ACTION_PLAYER -> Navigator.PLAYER
+            ACTION_PLAYER, Intent.ACTION_VIEW -> Navigator.PLAYER
             ACTION_REMOTE_MEDIA -> Navigator.REMOTE
             else -> null
         }

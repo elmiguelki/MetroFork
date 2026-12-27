@@ -51,7 +51,7 @@ fun SearchScreen(navigator: Navigator) {
     val player = koinInject<PlaybackClient>()
     val offline by koinInject<OfflineStore>().state.collectAsState()
     val playback by player.state.collectAsState()
-    val phoneSong by koinInject<PhonePlayback>().song.collectAsState()
+    val playingOnPhone by koinInject<PhonePlayback>().playing.collectAsState()
     val network by PlaybackNetworkStateStore.state.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
     var attempt by remember { mutableIntStateOf(0) }
@@ -116,7 +116,7 @@ fun SearchScreen(navigator: Navigator) {
                         spec,
                         onClick = {
                             // A queue that already plays is not replaced without asking.
-                            if (playback.isPlaying || phoneSong != null) {
+                            if (playback.isPlaying || playingOnPhone != null) {
                                 navigator.songOptions(song)
                             } else {
                                 player.startRadio(song)

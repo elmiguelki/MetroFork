@@ -21,12 +21,17 @@ class PhonePlayback(
     private val context: Context,
     private val link: PhoneLink,
 ) {
-    private val mutableSong = MutableStateFlow<WearSong?>(null)
+    class Playing(
+        val song: WearSong,
+        val isPlaying: Boolean,
+    )
+
+    private val mutablePlaying = MutableStateFlow<Playing?>(null)
 
     /** Null while the phone is out of reach, or when its last playback was not Metrolist's. */
-    val song: StateFlow<WearSong?> = mutableSong
+    val playing: StateFlow<Playing?> = mutablePlaying
 
-    /** Keeps [song] current until cancelled. */
+    /** Keeps [playing] current until cancelled. */
     suspend fun observe() =
         callbackFlow {
             val client = Wearable.getDataClient(context)
@@ -36,17 +41,20 @@ class PhonePlayback(
             awaitClose { client.removeListener(listener) }
         }.conflate().collect {
             // The phone cannot report that it stopped while it is out of reach.
-            mutableSong.value = if (link.isConnected()) read() else null
+            mutablePlaying.value = if (link.isConnected()) read() else null
         }
 
-    private suspend fun read(): WearSong? =
+    private suspend fun read(): Playing? =
         try {
             val items = Wearable.getDataClient(context).dataItems.await()
             try {
                 items
                     .firstOrNull { it.uri.path == WearProtocol.NOW_PLAYING_PATH }
-                    ?.let { DataMapItem.fromDataItem(it).dataMap.getString(WearProtocol.SONG_KEY) }
-                    ?.let { WearProtocol.json.decodeFromString<WearSong>(it) }
+                    ?.let { DataMapItem.fromDataItem(it).dataMap }
+                    ?.let { data ->
+                        val song = data.getString(WearProtocol.SONG_KEY) ?: return@let null
+                        Playing(WearProtocol.json.decodeFromString(song), data.getBoolean(WearProtocol.PLAYING_KEY, true))
+                    }
             } finally {
                 items.release()
             }

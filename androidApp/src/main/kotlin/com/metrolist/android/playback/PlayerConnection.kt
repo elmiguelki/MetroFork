@@ -15,8 +15,13 @@ import com.metrolist.android.deviceconnect.AndroidDeviceConnect
 import com.metrolist.android.deviceconnect.toDeviceConnectRepeatMode
 import com.metrolist.android.listentogether.AndroidListenTogetherManager
 import com.metrolist.android.models.restorePlayerState
+import com.metrolist.android.spotifyconnect.AndroidSpotifyConnect
+import com.metrolist.android.spotifyconnect.deviceName
+import com.metrolist.android.wear.WatchPlayer
 import com.metrolist.shared.api.PlaylistPage
 import com.metrolist.shared.cast.CastDevice
+import com.metrolist.shared.cast.CastDeviceKind
+import com.metrolist.shared.cast.CastProtocol
 import com.metrolist.shared.cast.CastState
 import com.metrolist.shared.deviceconnect.DcPlaybackAction
 import com.metrolist.shared.deviceconnect.DcPlaybackCommand
@@ -25,6 +30,7 @@ import com.metrolist.shared.deviceconnect.DeviceConnectManager
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.error_unknown
 import com.metrolist.shared.generated.resources.playlist_unavailable
+import com.metrolist.shared.generated.resources.watch_play_failed
 import com.metrolist.shared.model.RadioQueueChip
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.isLive
@@ -50,8 +56,10 @@ import com.metrolist.shared.playback.shouldPlayAfterSongChange
 import com.metrolist.shared.settings.MusicVideoQuality
 import com.metrolist.shared.settings.ResumeOnOpenMode
 import com.metrolist.shared.settings.Settings
+import com.metrolist.shared.spotifyconnect.isOnlyOnSpotify
 import com.metrolist.shared.state.GlobalYouTubeRepository
 import com.metrolist.shared.utils.normalizePlaybackTempo
+import com.metrolist.shared.wear.WearProtocol
 import com.metrolist.shared.youtube.playback.PlaybackResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -188,6 +196,10 @@ internal fun queueEntryIndices(
     return indices.takeIf { it.size == entryKeys.size }
 }
 
+internal const val THIS_DEVICE_ID = "this_device"
+private const val TAKE_OVER_TIMEOUT_MS = 20_000L
+private const val WATCH_START_TIMEOUT_MS = 60_000L
+
 class PlayerConnection(
     private val context: Context,
     private val scope: CoroutineScope,
@@ -195,6 +207,21 @@ class PlayerConnection(
     internal fun playFromSearch(request: VoiceSearchRequest) {
         Settings.shared.pendingContinuePlayback = false
         playWhenConnected(reserveExplicitPlaybackGeneration()) { musicService?.playFromSearch(request) }
+    }
+
+    private val otherDevice: OtherDevicePlayback? get() = OtherDevices.playback.value
+
+    /** Everything that shows the player follows another device while that one plays. The private flows stay local. */
+    private fun <T> presented(
+        local: StateFlow<T>,
+        select: (OtherDevicePlayback) -> T,
+    ): StateFlow<T> = PresentedFlow(local, select)
+
+    /** False when the player shows this phone's own playback, so the command is for the local player. */
+    private fun controlOtherDevice(command: OtherDevicePlayer.() -> Unit): Boolean {
+        val playback = otherDevice ?: return false
+        playback.player.command()
+        return true
     }
 
     private var musicService: MusicService? = null
@@ -250,62 +277,68 @@ class PlayerConnection(
         }
 
     private val _currentSong = MutableStateFlow<SongItem?>(null)
-    override val currentSong: StateFlow<SongItem?> = _currentSong.asStateFlow()
+    override val currentSong: StateFlow<SongItem?> = presented(_currentSong) { it.song }
     private val listenTogetherPlaybackRequestsState =
         MutableSharedFlow<ListenTogetherPlaybackRequest>(extraBufferCapacity = 1)
     val listenTogetherPlaybackRequests: SharedFlow<ListenTogetherPlaybackRequest> = listenTogetherPlaybackRequestsState
 
     private val _isPlaying = MutableStateFlow(false)
-    override val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
+    override val isPlaying: StateFlow<Boolean> = presented(_isPlaying) { it.isPlaying }
     private val wantsPlaybackMutableState = MutableStateFlow(false)
-    override val wantsPlaybackState: StateFlow<Boolean> = wantsPlaybackMutableState.asStateFlow()
+    override val wantsPlaybackState: StateFlow<Boolean> = presented(wantsPlaybackMutableState) { it.isPlaying }
 
     private val _volume = MutableStateFlow(1f)
-    override val volume: StateFlow<Float> = _volume.asStateFlow()
+    override val volume: StateFlow<Float> = presented(_volume) { it.volume }
 
     private val _playbackSpeedFlow = MutableStateFlow(1f)
-    override val playbackSpeedFlow: StateFlow<Float> = _playbackSpeedFlow.asStateFlow()
+    override val playbackSpeedFlow: StateFlow<Float> = presented(_playbackSpeedFlow) { 1f }
     private val _playbackPitchFlow = MutableStateFlow(1f)
     val playbackPitchFlow: StateFlow<Float> = _playbackPitchFlow.asStateFlow()
 
     private val _currentPosition = MutableStateFlow(0L)
-    override val currentPosition: StateFlow<Long> = _currentPosition.asStateFlow()
+    override val currentPosition: StateFlow<Long> = presented(_currentPosition) { it.positionMs }
 
     private val _bufferedPosition = MutableStateFlow(0L)
-    override val bufferedPosition: StateFlow<Long> = _bufferedPosition.asStateFlow()
+    override val bufferedPosition: StateFlow<Long> = presented(_bufferedPosition) { 0L }
 
     // Kept with the resource it describes, so a new track never shows the stored share of the previous one.
     private var storedSong: Pair<PlaybackResource, Float>? = null
 
     private val _duration = MutableStateFlow(0L)
-    override val duration: StateFlow<Long> = _duration.asStateFlow()
+    override val duration: StateFlow<Long> = presented(_duration) { it.durationMs }
 
     private val _shuffleModeEnabled = MutableStateFlow(false)
-    override val shuffleModeEnabled: StateFlow<Boolean> = _shuffleModeEnabled.asStateFlow()
+    override val shuffleModeEnabled: StateFlow<Boolean> = presented(_shuffleModeEnabled) { it.isShuffling }
     private val _smartShuffleEnabled = MutableStateFlow(false)
-    override val smartShuffleEnabled: StateFlow<Boolean> = _smartShuffleEnabled.asStateFlow()
+    override val smartShuffleEnabled: StateFlow<Boolean> = presented(_smartShuffleEnabled) { it.isSmartShuffling }
 
     private val _repeatMode = MutableStateFlow(0)
-    override val repeatMode: StateFlow<Int> = _repeatMode.asStateFlow()
+    override val repeatMode: StateFlow<Int> = presented(_repeatMode) { it.repeatMode }
 
     private val _progress = MutableStateFlow(0f)
-    override val progress: StateFlow<Float> = _progress.asStateFlow()
+    override val progress: StateFlow<Float> =
+        presented(_progress) {
+            val durationMs = it.durationMs
+            if (durationMs > 0) (it.positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+        }
 
     private val _bufferedProgress = MutableStateFlow(0f)
-    override val bufferedProgress: StateFlow<Float> = _bufferedProgress.asStateFlow()
+    override val bufferedProgress: StateFlow<Float> = presented(_bufferedProgress) { 0f }
 
     private val _queueSongs = MutableStateFlow<List<SongItem>>(emptyList())
-    override val queueSongs: StateFlow<List<SongItem>> = _queueSongs.asStateFlow()
+    override val queueSongs: StateFlow<List<SongItem>> = presented(_queueSongs) { listOf(it.song) }
     private val _queueSnapshot = MutableStateFlow(MusicQueueSnapshot())
     val queueSnapshot: StateFlow<MusicQueueSnapshot> = _queueSnapshot.asStateFlow()
     private val _queueState = MutableStateFlow(MusicQueueState())
     override val queueState: StateFlow<MusicQueueState> =
-        combine(_queueState, playlistPageState) { queue, page ->
-            queue.copy(hasQueueContinuation = page?.hasMore == true)
-        }.stateIn(scope, SharingStarted.Eagerly, _queueState.value)
+        presented(
+            combine(_queueState, playlistPageState) { queue, page ->
+                queue.copy(hasQueueContinuation = page?.hasMore == true)
+            }.stateIn(scope, SharingStarted.Eagerly, _queueState.value),
+        ) { it.queueState }
 
     private val _currentMediaItemIndex = MutableStateFlow(-1)
-    override val currentMediaItemIndex: StateFlow<Int> = _currentMediaItemIndex.asStateFlow()
+    override val currentMediaItemIndex: StateFlow<Int> = presented(_currentMediaItemIndex) { 0 }
 
     private val _isQueueLoading = MutableStateFlow(false)
     override val isQueueLoading: StateFlow<Boolean> = _isQueueLoading.asStateFlow()
@@ -313,29 +346,29 @@ class PlayerConnection(
     private val _isReconnecting = MutableStateFlow(false)
     override val isReconnecting: StateFlow<Boolean> = _isReconnecting.asStateFlow()
     private val _isPlaybackLoading = MutableStateFlow(false)
-    override val isPlaybackLoading: StateFlow<Boolean> = _isPlaybackLoading.asStateFlow()
+    override val isPlaybackLoading: StateFlow<Boolean> = presented(_isPlaybackLoading) { false }
 
     private val _queueTitle = MutableStateFlow<String?>(null)
-    override val queueTitle: StateFlow<String?> = _queueTitle.asStateFlow()
+    override val queueTitle: StateFlow<String?> = presented(_queueTitle) { null }
 
     private val _queueChips = MutableStateFlow<List<RadioQueueChip>>(emptyList())
-    override val queueChips: StateFlow<List<RadioQueueChip>> = _queueChips.asStateFlow()
+    override val queueChips: StateFlow<List<RadioQueueChip>> = presented(_queueChips) { emptyList() }
 
     private val _isVideoModeActive = MutableStateFlow(false)
-    override val isVideoModeActive: StateFlow<Boolean> = _isVideoModeActive.asStateFlow()
+    override val isVideoModeActive: StateFlow<Boolean> = presented(_isVideoModeActive) { false }
 
     private val _isVideoModeResolving = MutableStateFlow(false)
-    override val isVideoModeResolving: StateFlow<Boolean> = _isVideoModeResolving.asStateFlow()
+    override val isVideoModeResolving: StateFlow<Boolean> = presented(_isVideoModeResolving) { false }
 
     private val _currentPlaybackResource = MutableStateFlow<PlaybackResource?>(null)
-    override val currentPlaybackResource: StateFlow<PlaybackResource?> = _currentPlaybackResource.asStateFlow()
+    override val currentPlaybackResource: StateFlow<PlaybackResource?> = presented(_currentPlaybackResource) { null }
     override val videoPlaybackResource: StateFlow<PlaybackResource?> = currentPlaybackResource
 
     private val _loadError = MutableStateFlow<String?>(null)
     val loadError: StateFlow<String?> = _loadError.asStateFlow()
 
     private val crossfadeStateValue = MutableStateFlow<AndroidCrossfadeState?>(null)
-    internal val crossfadeState: StateFlow<AndroidCrossfadeState?> = crossfadeStateValue.asStateFlow()
+    internal val crossfadeState: StateFlow<AndroidCrossfadeState?> = presented(crossfadeStateValue) { null }
 
     private val _isVideoViewerVisible = MutableStateFlow(Settings.shared.videoViewerVisible)
     override val isVideoViewerVisible: StateFlow<Boolean> = _isVideoViewerVisible.asStateFlow()
@@ -344,10 +377,39 @@ class PlayerConnection(
     override val sleepTimerState: StateFlow<SleepTimerState> = _sleepTimerState.asStateFlow()
 
     private val _castDevices = MutableStateFlow<List<CastDevice>>(emptyList())
-    override val castDevices: StateFlow<List<CastDevice>> = _castDevices.asStateFlow()
+    override val castDevices: StateFlow<List<CastDevice>> =
+        combine(
+            _castDevices,
+            AndroidSpotifyConnect.otherDevices,
+            OtherDevices.playback,
+            WatchPlayer.device,
+        ) { cast, spotify, playback, watch ->
+            // The other device's own row stops it, and this one continues here what it plays.
+            val here =
+                playback?.device?.copy(
+                    id = THIS_DEVICE_ID,
+                    name = deviceName(context),
+                    protocol = CastProtocol.METROLIST,
+                    kind = CastDeviceKind.PHONE,
+                )
+            listOfNotNull(here, watch?.takeIf { playback?.player !== WatchPlayer }) + spotify + cast
+        }.distinctUntilChanged()
+            .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     private val _castState = MutableStateFlow(CastState())
-    override val castState: StateFlow<CastState> = _castState.asStateFlow()
+    override val castState: StateFlow<CastState> = presented(_castState) { it.castState }
+
+    /** What this device plays itself. */
+    internal val localPlayback = LocalPlayback(_currentSong, _isPlaying, wantsPlaybackMutableState, _currentPosition, _duration, _castState)
+
+    internal class LocalPlayback(
+        val song: StateFlow<SongItem?>,
+        val isPlaying: StateFlow<Boolean>,
+        val wantsPlayback: StateFlow<Boolean>,
+        val positionMs: StateFlow<Long>,
+        val durationMs: StateFlow<Long>,
+        val castState: StateFlow<CastState>,
+    )
 
     val videoPlayer: Player?
         get() = musicService?.media3Player
@@ -356,57 +418,63 @@ class PlayerConnection(
         get() = musicService?.player?.getAudioSessionId() ?: 0
 
     val canSkipPrevious: StateFlow<Boolean> =
-        combine(
+        presented(
             combine(
-                _isConnected,
-                AndroidDeviceConnect.manager.remote.state,
-                _queueSnapshot,
-            ) { isConnected, deviceConnectState, queue ->
-                Triple(isConnected, deviceConnectState, queue)
-            },
-            _repeatMode,
-            AndroidListenTogetherManager.isGuestPlaybackLockedFlow,
-            _currentSong,
-        ) { (isConnected, deviceConnectState, queue), repeatMode, isPlaybackLocked, song ->
-            canSkipToPrevious(
-                isConnected || queue.displayedItems.isNotEmpty(),
-                deviceConnectState.sessionId != null,
-                queue,
-                repeatMode,
-                isPlaybackLocked,
-                song?.isLive == true || _currentPlaybackResource.value?.isLive == true,
-            )
-        }.stateIn(scope, SharingStarted.Eagerly, true)
-    override val podcastSeekActive =
-        combine(
-            _currentSong,
-            _currentPlaybackResource,
-            snapshotFlow { Settings.shared.podcastSeekOnSkip },
-            AndroidListenTogetherManager.isGuestPlaybackLockedFlow,
-        ) { song, resource, enabled, locked ->
-            !locked && song.canSeekPodcast(enabled, resource?.isLive == true)
-        }.stateIn(scope, SharingStarted.Eagerly, false)
+                combine(
+                    _isConnected,
+                    AndroidDeviceConnect.manager.remote.state,
+                    _queueSnapshot,
+                ) { isConnected, deviceConnectState, queue ->
+                    Triple(isConnected, deviceConnectState, queue)
+                },
+                _repeatMode,
+                AndroidListenTogetherManager.isGuestPlaybackLockedFlow,
+                _currentSong,
+            ) { (isConnected, deviceConnectState, queue), repeatMode, isPlaybackLocked, song ->
+                canSkipToPrevious(
+                    isConnected || queue.displayedItems.isNotEmpty(),
+                    deviceConnectState.sessionId != null,
+                    queue,
+                    repeatMode,
+                    isPlaybackLocked,
+                    song?.isLive == true || _currentPlaybackResource.value?.isLive == true,
+                )
+            }.stateIn(scope, SharingStarted.Eagerly, true),
+        ) { true }
+    override val podcastSeekActive: StateFlow<Boolean> =
+        presented(
+            combine(
+                _currentSong,
+                _currentPlaybackResource,
+                snapshotFlow { Settings.shared.podcastSeekOnSkip },
+                AndroidListenTogetherManager.isGuestPlaybackLockedFlow,
+            ) { song, resource, enabled, locked ->
+                !locked && song.canSeekPodcast(enabled, resource?.isLive == true)
+            }.stateIn(scope, SharingStarted.Eagerly, false),
+        ) { false }
 
     override val canSkipNext: StateFlow<Boolean> =
-        combine(
+        presented(
             combine(
-                _isConnected,
-                AndroidDeviceConnect.manager.remote.state,
-                _queueSnapshot,
-            ) { isConnected, deviceConnectState, queue -> Triple(isConnected, deviceConnectState, queue) },
-            _repeatMode,
-            AndroidListenTogetherManager.isGuestPlaybackLockedFlow,
-            playlistPageState,
-        ) { (isConnected, deviceConnectState, queue), repeatMode, isPlaybackLocked, playlistPage ->
-            canSkipToNext(
-                isConnected || queue.displayedItems.isNotEmpty(),
-                deviceConnectState.sessionId != null,
-                queue,
-                repeatMode,
-                isPlaybackLocked,
-                hasPlaylistContinuation = playlistPage?.hasMore == true,
-            )
-        }.stateIn(scope, SharingStarted.Eagerly, false)
+                combine(
+                    _isConnected,
+                    AndroidDeviceConnect.manager.remote.state,
+                    _queueSnapshot,
+                ) { isConnected, deviceConnectState, queue -> Triple(isConnected, deviceConnectState, queue) },
+                _repeatMode,
+                AndroidListenTogetherManager.isGuestPlaybackLockedFlow,
+                playlistPageState,
+            ) { (isConnected, deviceConnectState, queue), repeatMode, isPlaybackLocked, playlistPage ->
+                canSkipToNext(
+                    isConnected || queue.displayedItems.isNotEmpty(),
+                    deviceConnectState.sessionId != null,
+                    queue,
+                    repeatMode,
+                    isPlaybackLocked,
+                    hasPlaylistContinuation = playlistPage?.hasMore == true,
+                )
+            }.stateIn(scope, SharingStarted.Eagerly, false),
+        ) { true }
 
     // Buttons can seek within the last episode. Artwork swipes still need a next track.
     val canPressNext =
@@ -1249,9 +1317,13 @@ class PlayerConnection(
     }
 
     fun play() {
+        if (!controlOtherDevice { setPlaying(true) }) playLocally()
+    }
+
+    internal fun playLocally() {
         pendingDismissContinuePlayback = false
         Settings.shared.pendingContinuePlayback = false
-        if (deferUntilConnected { play() }) return
+        if (deferUntilConnected { playLocally() }) return
         if (AndroidListenTogetherManager.isGuestPlaybackLocked) return
         if (AndroidDeviceConnect.intercept(DcPlaybackCommand(DcPlaybackAction.PLAY), expectedQueue = _queueSnapshot.value)) return
         val service = musicService ?: return
@@ -1264,7 +1336,7 @@ class PlayerConnection(
 
     /** The playback intent that [togglePlayPause] flips: the cast state while casting, else the player's. */
     val wantsPlayback: Boolean
-        get() = _castState.value.takeIf { it.isConnected }?.isPlaying ?: (musicService?.player?.wantsPlayback == true)
+        get() = castState.value.takeIf { it.isConnected }?.isPlaying ?: (musicService?.player?.wantsPlayback == true)
 
     fun pausePlayback() = setPlayback(false)
 
@@ -1344,9 +1416,20 @@ class PlayerConnection(
     override fun togglePlayPause() = setPlayback(null)
 
     private fun setPlayback(requested: Boolean?) {
+        val remote = otherDevice
+        if (remote == null) {
+            setLocalPlayback(requested)
+        } else {
+            remote.player.setPlaying(requested ?: !remote.isPlaying)
+        }
+    }
+
+    internal fun pauseLocally() = setLocalPlayback(false)
+
+    private fun setLocalPlayback(requested: Boolean?) {
         pendingDismissContinuePlayback = false
         Settings.shared.pendingContinuePlayback = false
-        if (deferUntilConnected { setPlayback(requested) }) return
+        if (deferUntilConnected { setLocalPlayback(requested) }) return
         if (AndroidListenTogetherManager.isGuestPlaybackLocked) return
         val service = musicService ?: return
         val casting = service.castManager.state.value
@@ -1371,6 +1454,7 @@ class PlayerConnection(
         position: Long,
         source: PlaybackSeekSource,
     ) {
+        if (controlOtherDevice { seekTo(position) }) return
         if (_currentSong.value?.isLive == true || _currentPlaybackResource.value?.isLive == true) return
         if (AndroidListenTogetherManager.isGuestPlaybackLocked) return
         val command = DcPlaybackCommand(DcPlaybackAction.SEEK, positionMs = position)
@@ -1395,6 +1479,7 @@ class PlayerConnection(
     }
 
     override fun setVolume(volume: Float) {
+        if (controlOtherDevice { setVolume(volume) }) return
         if (AndroidDeviceConnect.intercept(DcPlaybackCommand(DcPlaybackAction.VOLUME, volume = volume))) return
         if (deferUntilConnected { setVolume(volume) }) return
         val service = musicService ?: return
@@ -1417,11 +1502,67 @@ class PlayerConnection(
     }
 
     override fun castTo(device: CastDevice) {
+        if (device.id == THIS_DEVICE_ID) {
+            disconnectCast()
+            return
+        }
+        if (device.id == WearProtocol.WATCH_DEVICE_ID) {
+            playOnWatch()
+            return
+        }
+        if (device.protocol == CastProtocol.SPOTIFY) {
+            AndroidSpotifyConnect.transferTo(device.id)
+            return
+        }
         if (deferUntilConnected { castTo(device) }) return
-        musicService?.castTo(device)
+        val other = otherDevice
+        if (other == null) {
+            musicService?.castTo(device)
+            return
+        }
+        // A cast receiver gets its music from this phone, which has to take it over first.
+        other.player.playHere()
+        scope.launch {
+            withTimeoutOrNull(TAKE_OVER_TIMEOUT_MS) {
+                combine(OtherDevices.playback, _isPlaying) { playback, isPlaying -> playback == null && isPlaying }.first { it }
+            } ?: return@launch
+            musicService?.castTo(device)
+        }
+    }
+
+    private var sendingToWatch: Job? = null
+
+    private fun playOnWatch() {
+        val other = otherDevice
+        if (other?.player === WatchPlayer) return
+        val queue = _queueState.value
+        val songs =
+            if (other == null) {
+                queue.entries.drop(queue.currentIndex.coerceAtLeast(0)).map { it.song }
+            } else {
+                listOf(other.song).filterNot { it.isOnlyOnSpotify }
+            }
+        val positionMs = other?.positionMs ?: _currentPosition.value
+        sendingToWatch?.cancel()
+        sendingToWatch =
+            scope.launch {
+                // The watch may still have to ask for headphones, and until then the music goes on here.
+                val isPlaying =
+                    songs.isNotEmpty() &&
+                        WatchPlayer.play(songs, positionMs) &&
+                        withTimeoutOrNull(WATCH_START_TIMEOUT_MS) {
+                            WatchPlayer.playback.first { it?.isPlaying == true && it.trackId == songs.first().id }
+                        } != null
+                if (isPlaying) {
+                    if (other == null) pauseLocally() else other.player.setPlaying(false)
+                } else {
+                    Toast.makeText(context, getString(Res.string.watch_play_failed), Toast.LENGTH_SHORT).show()
+                }
+            }
     }
 
     override fun disconnectCast() {
+        if (controlOtherDevice { playHere() }) return
         if (bindingRequested && deferUntilConnected { disconnectCast() }) return
         musicService?.disconnectCast()
     }
@@ -1441,6 +1582,7 @@ class PlayerConnection(
         pressedAtMs: Long? = null,
         expectedSongId: String? = null,
     ) {
+        if (expectedSongId == null && controlOtherDevice { if (forward) next() else previous() }) return
         if (AndroidListenTogetherManager.isGuestPlaybackLocked) return
         val deferred = !pendingCommands.ready
         if (!deferred && pressedAtMs != null && seekOnPodcastPress(forward, pressedAtMs)) return
@@ -1610,6 +1752,7 @@ class PlayerConnection(
     }
 
     fun setRepeatMode(mode: Int) {
+        if (controlOtherDevice { setRepeatMode(mode) }) return
         if (deferUntilConnected { setRepeatMode(mode) }) return
         if (AndroidDeviceConnect.intercept(
                 DcPlaybackCommand(DcPlaybackAction.REPEAT, repeatMode = mode.toDeviceConnectRepeatMode()),
@@ -1622,11 +1765,12 @@ class PlayerConnection(
     }
 
     override fun cycleRepeatMode() {
-        val nextMode = (_repeatMode.value + 1) % 3
+        val nextMode = (repeatMode.value + 1) % 3
         setRepeatMode(nextMode)
     }
 
     override fun toggleShuffle() {
+        if (controlOtherDevice { toggleShuffle() }) return
         if (deferUntilConnected { toggleShuffle() }) return
         if (AndroidDeviceConnect.intercept(
                 DcPlaybackCommand(
@@ -2012,7 +2156,7 @@ class PlayerConnection(
     override fun blockArtist(artistId: String) {
     }
 
-    fun getCurrentPlaybackResource(): PlaybackResource? = _currentPlaybackResource.value
+    fun getCurrentPlaybackResource(): PlaybackResource? = currentPlaybackResource.value
 
     override fun changeMusicVideoResolution(quality: MusicVideoQuality) {
         if (deferUntilConnected { changeMusicVideoResolution(quality) }) return
@@ -2049,6 +2193,7 @@ class PlayerConnection(
     }
 
     fun prepareDismissal(): () -> Unit {
+        if (otherDevice != null) return OtherDevices::dismiss
         if (musicService == null && !bindingRequested) {
             val expected = _queueSnapshot.value
             return { if (musicService == null && !bindingRequested && _queueSnapshot.value == expected) stop() }
@@ -2064,9 +2209,13 @@ class PlayerConnection(
         musicService?.player?.applyAudioPreferences()
     }
 
-    override fun currentPositionMs(): Long = musicService?.player?.getRealtimePositionMs() ?: _currentPosition.value
+    override fun currentPositionMs(): Long =
+        otherDevice?.positionMs
+            ?: musicService?.player?.getRealtimePositionMs()
+            ?: _currentPosition.value
 
     override fun currentQueueEntry(): MusicQueueEntry? {
+        otherDevice?.let { return it.queueEntry }
         val queue = musicService?.player?.queueState?.value ?: _queueState.value
         return queue.entries.getOrNull(queue.currentIndex)
     }
@@ -2076,12 +2225,12 @@ class PlayerConnection(
     fun currentQueueSnapshot(): MusicQueueSnapshot = musicService?.player?.queueSnapshot() ?: _queueSnapshot.value
 
     override fun queueSong(entryKey: Long): SongItem? {
-        val state = _queueState.value
+        val state = queueState.value
         return queueEntryIndex(state, entryKey)?.let { state.entries[it].song }
     }
 
     override fun queueSongs(entryKeys: Set<Long>): List<SongItem> {
-        val state = _queueState.value
+        val state = queueState.value
         val indices = queueEntryIndices(state, entryKeys) ?: return emptyList()
         return indices.sorted().map { state.entries[it].song }
     }

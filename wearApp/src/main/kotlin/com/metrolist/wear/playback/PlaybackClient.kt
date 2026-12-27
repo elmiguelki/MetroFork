@@ -13,11 +13,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
 import timber.log.Timber
+
+private const val DISCONNECT_DELAY_MS = 120_000L
 
 data class PlaybackState(
     val song: WearSong? = null,
@@ -36,6 +39,29 @@ data class PlaybackState(
     val suggestedIds: Set<String> = emptySet(),
 )
 
+/** Also true while the song loads. */
+internal val Player.wantsPlayback: Boolean
+    get() = playWhenReady && playbackState != Player.STATE_IDLE && playbackState != Player.STATE_ENDED
+
+internal fun Player.togglePlay() {
+    if (wantsPlayback) {
+        pause()
+    } else {
+        if (playbackState == Player.STATE_IDLE) prepare()
+        if (playbackState == Player.STATE_ENDED) seekToDefaultPosition()
+        play()
+    }
+}
+
+internal fun Player.nextRepeatMode(): Int =
+    when (repeatMode) {
+        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+        else -> Player.REPEAT_MODE_OFF
+    }
+
+internal fun Player.songs(): List<WearSong> = List(mediaItemCount) { getMediaItemAt(it).toWearSong() }.filterNotNull()
+
 /** The screens' access to [PlaybackService]. Call it on the main thread. */
 class PlaybackClient(
     private val context: Context,
@@ -46,6 +72,7 @@ class PlaybackClient(
     val state: StateFlow<PlaybackState> = mutableState
     private var controller: MediaController? = null
     private var connecting: Job? = null
+    private var disconnecting: Job? = null
     private var radio: Job? = null
     private var queueItems: List<MediaItem> = emptyList()
     private var queueSongs: List<WearSong> = emptyList()
@@ -58,6 +85,7 @@ class PlaybackClient(
     val durationMs: Long get() = controller?.duration?.takeIf { it > 0L } ?: (state.value.song?.durationSeconds ?: 0L) * 1_000L
 
     fun connect() {
+        disconnecting?.cancel()
         if (controller != null || connecting?.isActive == true) return
         connecting =
             scope.launch(Dispatchers.Main.immediate) {
@@ -84,11 +112,19 @@ class PlaybackClient(
             }
     }
 
-    /** Lets the service stop once the app is closed and nothing plays. */
+    /**
+     * Lets the service stop once the app is closed and nothing plays. It waits because the system's panel for choosing
+     * headphones also closes the app, and the player has to be there to start once they are chosen.
+     */
     fun disconnect() {
-        connecting?.cancel()
-        controller?.release()
-        controller = null
+        disconnecting?.cancel()
+        disconnecting =
+            scope.launch(Dispatchers.Main) {
+                delay(DISCONNECT_DELAY_MS)
+                connecting?.cancel()
+                controller?.release()
+                controller = null
+            }
     }
 
     fun play(
@@ -102,15 +138,23 @@ class PlaybackClient(
         startIndex: Int,
         shuffled: Boolean,
         isRadio: Boolean,
+        positionMs: Long = 0L,
     ) = withController {
         if (songs.isEmpty()) return@withController
         radio?.cancel()
         smartShuffle.reset(isRadio)
         it.shuffleModeEnabled = shuffled
-        it.setMediaItems(songs.map { song -> song.toMediaItem() }, if (shuffled) songs.indices.random() else startIndex, 0L)
+        it.setMediaItems(songs.map { song -> song.toMediaItem() }, if (shuffled) songs.indices.random() else startIndex, positionMs)
         it.prepare()
         it.play()
     }
+
+    /** Continues a queue from another device. */
+    fun play(
+        songs: List<WearSong>,
+        startIndex: Int,
+        positionMs: Long,
+    ) = play(songs, startIndex, shuffled = false, isRadio = false, positionMs)
 
     /** Plays [song] at once and continues with songs like it when they arrive. */
     fun startRadio(song: WearSong) {
@@ -148,13 +192,7 @@ class PlaybackClient(
 
     fun togglePlay() =
         withController {
-            if (it.playWhenReady && it.playbackState != Player.STATE_IDLE && it.playbackState != Player.STATE_ENDED) {
-                it.pause()
-            } else {
-                if (it.playbackState == Player.STATE_IDLE) it.prepare()
-                if (it.playbackState == Player.STATE_ENDED) it.seekToDefaultPosition()
-                it.play()
-            }
+            it.togglePlay()
         }
 
     fun pause() = withController { it.pause() }
@@ -180,18 +218,16 @@ class PlaybackClient(
 
     fun cycleRepeat() =
         withController {
-            it.repeatMode =
-                when (it.repeatMode) {
-                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                    else -> Player.REPEAT_MODE_OFF
-                }
+            it.repeatMode = it.nextRepeatMode()
         }
 
+    /** The controller only works on the main thread, and messages from the phone arrive on another one. */
     private fun withController(action: (MediaController) -> Unit) {
-        controller?.takeIf { it.isConnected }?.let(action) ?: scope.launch(Dispatchers.Main) {
-            connect()
-            connecting?.join()
+        scope.launch(Dispatchers.Main.immediate) {
+            if (controller?.isConnected != true) {
+                connect()
+                connecting?.join()
+            }
             controller?.let(action)
         }
     }
@@ -212,7 +248,7 @@ class PlaybackClient(
                     )
                 }
         }
-        val wantsPlayback = player.playWhenReady && player.playbackState != Player.STATE_IDLE && player.playbackState != Player.STATE_ENDED
+        val wantsPlayback = player.wantsPlayback
         mutableState.value =
             PlaybackState(
                 song = queueSongs.getOrNull(player.currentMediaItemIndex),

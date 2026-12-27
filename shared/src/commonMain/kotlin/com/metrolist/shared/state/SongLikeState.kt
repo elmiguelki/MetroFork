@@ -27,6 +27,7 @@ import com.metrolist.shared.settings.BlockedContent
 import com.metrolist.shared.settings.ContentUndoHints
 import com.metrolist.shared.settings.ContentUndoPage
 import com.metrolist.shared.settings.Settings
+import com.metrolist.shared.spotifyconnect.isOnlyOnSpotify
 import com.metrolist.shared.viewmodels.LIBRARY_REFRESH_TTL_MILLIS
 import com.metrolist.shared.youtube.logging.YtLogger
 import kotlinx.atomicfu.atomic
@@ -859,6 +860,7 @@ object SongLikeState {
 
     fun toggleLike(song: SongItem): Boolean =
         remoteSyncGate.withLock {
+            if (song.isOnlyOnSpotify) return@withLock false
             activateOrderAccount()
             val currentList = _likedSongsFlow.value.toMutableList()
             val index = currentList.indexOfFirst { it.id == song.id }

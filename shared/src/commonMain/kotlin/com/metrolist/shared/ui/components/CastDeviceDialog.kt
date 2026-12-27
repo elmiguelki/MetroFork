@@ -36,6 +36,7 @@ import com.metrolist.shared.deviceconnect.DcSyncState
 import com.metrolist.shared.deviceconnect.DeviceConnectManager
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.add
+import com.metrolist.shared.generated.resources.app_name
 import com.metrolist.shared.generated.resources.cancel
 import com.metrolist.shared.generated.resources.cast_add_device_url
 import com.metrolist.shared.generated.resources.cast_background_expired
@@ -54,6 +55,7 @@ import com.metrolist.shared.generated.resources.cast_unsupported_stream
 import com.metrolist.shared.generated.resources.dlna
 import com.metrolist.shared.generated.resources.fcast
 import com.metrolist.shared.generated.resources.google_cast
+import com.metrolist.shared.generated.resources.import_provider_spotify
 import com.metrolist.shared.generated.resources.sendspin
 import com.metrolist.shared.generated.resources.sendspin_server
 import com.metrolist.shared.generated.resources.sonos
@@ -189,6 +191,8 @@ internal fun protocolName(protocol: CastProtocol): String =
             CastProtocol.SONOS -> Res.string.sonos
             CastProtocol.SENDSPIN -> Res.string.sendspin
             CastProtocol.SENDSPIN_SERVER -> Res.string.sendspin_server
+            CastProtocol.SPOTIFY -> Res.string.import_provider_spotify
+            CastProtocol.METROLIST -> Res.string.app_name
         },
     )
 

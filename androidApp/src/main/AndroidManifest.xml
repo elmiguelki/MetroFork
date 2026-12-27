@@ -331,6 +331,11 @@
             android:stopWithTask="false" />
 
         <service
+            android:name="com.metrolist.android.playback.OtherDeviceService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <service
             android:name="com.metrolist.android.playback.DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync"

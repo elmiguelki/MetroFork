@@ -467,7 +467,7 @@ class Settings(
     var showPlayerVideoButton by preference(ShowPlayerVideoButtonKey, true)
 
     val isPlayerCastButtonVisible: Boolean
-        get() = (castEnabled || deviceConnectEnabled) && showPlayerCastButton
+        get() = (castEnabled || deviceConnectEnabled || spotifyConnectEnabled) && showPlayerCastButton
     var playerBackgroundStyle by preference(PlayerBackgroundStyle.SOLID)
     var sliderStyle by preference(SliderStyle.DEFAULT)
     var sliderTrackThicknessDp by preference(SliderTrackThicknessDpKey, 5f)
@@ -950,6 +950,12 @@ class Settings(
     var listenTogetherAutoApproveSongSuggestions by preference(false)
     var listenTogetherSyncHostVolume by preference(true)
     var listenTogetherBlockedUsers by preference("")
+
+    var spotifyConnectEnabled by preference(false)
+    var spotifyConnectDeviceId by preference("")
+
+    /** Counts sign-ins, so the connection can tell one from a token renewal. */
+    var spotifyConnectSignIns by preference(0)
 
     var deviceConnectEnabled by preference(false)
     var deviceConnectDeviceId by preference("")
@@ -1702,6 +1708,9 @@ class Settings(
                     CollectionCoversKey,
                     IosCustomFontNameKey,
                     IosCustomFontRevisionKey,
+                    "spotifyConnectEnabled",
+                    "spotifyConnectDeviceId",
+                    "spotifyConnectSignIns",
                     "deviceConnectEnabled",
                     DeviceConnectExperimentalEnabledKey,
                     RemoteApiEnabledKey,

@@ -359,6 +359,10 @@ internal class IosCastManager(
                                     BuildConfig.APP_VERSION,
                                 )
                             }
+
+                            CastProtocol.SPOTIFY, CastProtocol.METROLIST -> {
+                                error("Not a cast receiver")
+                            }
                         }
                 }
                 // A disconnect that ran before the session existed could not cancel its pairing.

@@ -13,23 +13,25 @@ import kotlinx.coroutines.tasks.await
 import org.koin.android.ext.android.get
 import timber.log.Timber
 
-/** Wakes Metrolist when the watch opens a channel, including while the app is closed. */
-class WearDataLayerService : WearableListenerService() {
+/** Answers the remote control and follows the watch's player. Both stay open for as long as the watch shows or plays something. */
+class WearDataLayerService : WearChannelService() {
     override fun onChannelOpened(channel: ChannelClient.Channel) {
-        val operation = channel.path.removePrefix(WearProtocol.CHANNEL_PREFIX)
-        if (operation == WearProtocol.OP_REMOTE) {
-            // Remote control stays open for as long as the watch shows it and must not hold back other requests.
-            App.instance.get<CoroutineScope>().launch { serve(channel, operation) }
-        } else {
-            // Play services keeps this process running only until the callback returns.
-            runBlocking { serve(channel, operation) }
-        }
+        App.instance.get<CoroutineScope>().launch { serve(channel) }
     }
+}
 
-    private suspend fun serve(
-        channel: ChannelClient.Channel,
-        operation: String,
-    ) {
+/** Sends songs and syncs the library. A service has one thread for its events, so these would hold back those of the other one. */
+class WearTransferService : WearChannelService() {
+    override fun onChannelOpened(channel: ChannelClient.Channel) {
+        // Play services keeps this process running only until the callback returns.
+        runBlocking { serve(channel) }
+    }
+}
+
+/** Wakes Metrolist when the watch opens a channel, including while the app is closed. */
+abstract class WearChannelService : WearableListenerService() {
+    protected suspend fun serve(channel: ChannelClient.Channel) {
+        val operation = channel.path.removePrefix(WearProtocol.CHANNEL_PREFIX)
         try {
             val app = App.instance
             app.startup.await()
@@ -39,7 +41,7 @@ class WearDataLayerService : WearableListenerService() {
             val connection = WearConnection(client.getInputStream(channel).await(), client.getOutputStream(channel).await())
             app.get<WearRequestHandler>().handle(operation, connection)
         } catch (error: Exception) {
-            Timber.tag("WearDataLayerService").w(error, "Watch channel failed operation=%s", operation)
+            Timber.tag("WearChannelService").w(error, "Watch channel failed operation=%s", operation)
         }
     }
 }

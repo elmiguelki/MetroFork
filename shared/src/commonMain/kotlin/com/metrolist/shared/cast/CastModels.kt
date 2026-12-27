@@ -14,6 +14,24 @@ enum class CastProtocol {
 
     /** A Sendspin server such as Music Assistant, which takes this device as an input. */
     SENDSPIN_SERVER,
+
+    /** Another device of the Spotify account, which streams from Spotify by itself. */
+    SPOTIFY,
+
+    /** Another device that plays with this app by itself. */
+    METROLIST,
+}
+
+/** What a device looks like, as far as it tells. */
+enum class CastDeviceKind {
+    COMPUTER,
+    PHONE,
+    TABLET,
+    WATCH,
+    TV,
+    SPEAKER,
+    CAR,
+    GAME_CONSOLE,
 }
 
 val CastProtocol.isSendspin: Boolean
@@ -26,6 +44,7 @@ data class CastDevice(
     val host: String,
     val port: Int,
     val endpoint: String? = null,
+    val kind: CastDeviceKind? = null,
 )
 
 enum class CastConnectionStatus {

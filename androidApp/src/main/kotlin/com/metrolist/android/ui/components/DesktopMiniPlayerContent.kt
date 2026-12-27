@@ -58,12 +58,12 @@ import com.metrolist.shared.model.isLive
 import com.metrolist.shared.playback.PendingSeekPosition
 import com.metrolist.shared.settings.MiniPlayerType
 import com.metrolist.shared.settings.Settings
-import com.metrolist.shared.settings.displayNames
 import com.metrolist.shared.ui.components.LiveBadge
 import com.metrolist.shared.ui.components.PlayerPrimaryControls
 import com.metrolist.shared.ui.components.sliders.PlaybackProgressSlider
 import com.metrolist.shared.ui.components.sliders.rememberPendingSeekPosition
 import com.metrolist.shared.ui.icons.MetrolistIcons
+import com.metrolist.shared.ui.player.playbackSubtitle
 import com.metrolist.shared.utils.formatDuration
 import org.jetbrains.compose.resources.stringResource
 
@@ -127,7 +127,7 @@ internal fun DesktopMiniPlayerContent(
                         Text(song.title, modifier = marqueeModifier, color = contentColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Text(
-                        song.artists.displayNames(),
+                        song.artists.playbackSubtitle(),
                         modifier = marqueeModifier,
                         color = secondaryContentColor,
                         style = MaterialTheme.typography.bodySmall,

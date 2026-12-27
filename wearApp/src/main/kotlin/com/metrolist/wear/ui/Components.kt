@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnItemScope
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonColors
@@ -51,8 +52,10 @@ import org.jetbrains.compose.resources.stringResource
 
 /** A scrolling screen whose items shrink towards the edges of the round display. */
 @Composable
-fun ListScreen(content: TransformingLazyColumnScope.(TransformationSpec) -> Unit) {
-    val state = rememberTransformingLazyColumnState()
+fun ListScreen(
+    state: TransformingLazyColumnState = rememberTransformingLazyColumnState(),
+    content: TransformingLazyColumnScope.(TransformationSpec) -> Unit,
+) {
     val transformation = rememberTransformationSpec()
     ScreenScaffold(scrollState = state) { padding ->
         TransformingLazyColumn(state = state, contentPadding = padding) { content(transformation) }

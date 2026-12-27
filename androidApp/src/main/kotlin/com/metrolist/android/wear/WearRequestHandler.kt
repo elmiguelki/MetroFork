@@ -3,8 +3,14 @@ package com.metrolist.android.wear
 import android.content.Context
 import android.media.AudioManager
 import com.metrolist.android.playback.AudioCacheManager
+import com.metrolist.android.playback.OtherDevices
 import com.metrolist.android.playback.PlayerConnection
+import com.metrolist.android.playback.THIS_DEVICE_ID
 import com.metrolist.android.playback.forAudioDownload
+import com.metrolist.android.spotifyconnect.deviceName
+import com.metrolist.shared.cast.CastDevice
+import com.metrolist.shared.cast.CastDeviceKind
+import com.metrolist.shared.cast.CastProtocol
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.db.entities.toSongItem
 import com.metrolist.shared.playback.djBlock
@@ -13,6 +19,7 @@ import com.metrolist.shared.playback.playbackAudioQuality
 import com.metrolist.shared.state.GlobalYouTubeRepository
 import com.metrolist.shared.state.SongLikeState
 import com.metrolist.shared.wear.WearConnection
+import com.metrolist.shared.wear.WearDevice
 import com.metrolist.shared.wear.WearDjState
 import com.metrolist.shared.wear.WearDjStatus
 import com.metrolist.shared.wear.WearProtocol
@@ -31,6 +38,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -50,6 +58,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
 
+internal data class WearNowPlaying(
+    val song: WearSong,
+    val isPlaying: Boolean,
+)
+
 /** Answers one channel opened by the watch. It knows nothing about the transport that carries the channel. */
 internal class WearRequestHandler(
     private val context: Context,
@@ -63,16 +76,18 @@ internal class WearRequestHandler(
 
     /** The song that plays, or that was paused a short while ago. Null once another app plays instead. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val activeSong: Flow<WearSong?> =
-        combine(playerConnection.currentSong, playerConnection.isPlaying) { song, isPlaying -> song?.toWearSong() to isPlaying }
-            .distinctUntilChanged()
+    val activeSong: Flow<WearNowPlaying?> =
+        combine(playerConnection.currentSong, playerConnection.isPlaying, OtherDevices.playback) { song, isPlaying, other ->
+            // The watch must not hear of its own playback as if it were the phone's.
+            if (other?.device?.protocol == CastProtocol.METROLIST) null to false else song?.toWearSong() to isPlaying
+        }.distinctUntilChanged()
             .scan(PlaybackActivity()) { previous, (song, isPlaying) ->
                 PlaybackActivity(song, isPlaying, wasActive = isPlaying || previous.wasActive)
             }.transformLatest { activity ->
                 // Hides the short stops between songs, and gives another app time to start.
                 delay(PLAYBACK_CHANGE_DELAY_MS)
                 val isInterrupted = !activity.isPlaying && context.getSystemService(AudioManager::class.java).isMusicActive
-                emit(activity.song.takeIf { activity.wasActive && !isInterrupted })
+                emit(activity.song?.takeIf { activity.wasActive && !isInterrupted }?.let { WearNowPlaying(it, activity.isPlaying) })
                 if (!activity.isPlaying) {
                     delay(PAUSED_ACTIVE_MS)
                     emit(null)
@@ -92,6 +107,7 @@ internal class WearRequestHandler(
                     WearProtocol.OP_SYNC -> sync(it)
                     WearProtocol.OP_SONG -> sendSong(it)
                     WearProtocol.OP_REMOTE -> control(it)
+                    WearProtocol.OP_PLAYER -> WatchPlayer.follow(it)
                     else -> Timber.tag(TAG).w("Unknown watch operation")
                 }
             } catch (error: CancellationException) {
@@ -162,33 +178,51 @@ internal class WearRequestHandler(
         if (djStatus != WearDjStatus.WORKING) djStatus = WearDjStatus.READY
         withContext(Dispatchers.Main) { playerConnection.awaitConnected() }
         val showsQueue = AtomicBoolean()
+        val showsDevices = AtomicBoolean()
         val completedCommands = AtomicInteger()
         coroutineScope {
             val updates =
                 launch {
                     var previous: WearRemoteState? = null
                     var sentQueue: List<WearQueueEntry>? = null
+                    var sentDevices: List<WearDevice>? = null
                     while (isActive) {
                         val state = withContext(Dispatchers.Main) { remoteState().copy(completedCommands = completedCommands.get()) }
                         val queue = if (showsQueue.get()) withContext(Dispatchers.Main) { upcomingQueue() } else null
-                        if (state != previous || queue != sentQueue) connection.send(state.copy(queue = queue.takeIf { it != sentQueue }))
+                        val devices = if (showsDevices.get()) withContext(Dispatchers.Main) { devices() } else null
+                        if (state != previous || queue != sentQueue || devices != sentDevices) {
+                            connection.send(
+                                state.copy(queue = queue.takeIf { it != sentQueue }, devices = devices.takeIf { it != sentDevices }),
+                            )
+                        }
                         previous = state
                         sentQueue = queue
+                        sentDevices = devices
                         delay(REMOTE_UPDATE_INTERVAL_MS)
                     }
                 }
             try {
                 while (isActive) {
                     val command = runInterruptible { connection.receive<WearRemoteCommand>() }
-                    if (command == WearRemoteCommand.ShowQueue) {
-                        showsQueue.set(true)
-                    } else {
-                        withContext(Dispatchers.Main) { run(command) }
+                    when (command) {
+                        WearRemoteCommand.ShowQueue -> {
+                            showsQueue.set(true)
+                        }
+
+                        WearRemoteCommand.ShowDevices -> {
+                            showsDevices.set(true)
+                            withContext(Dispatchers.Main) { playerConnection.startCastDiscovery() }
+                        }
+
+                        else -> {
+                            withContext(Dispatchers.Main) { run(command) }
+                        }
                     }
                     completedCommands.incrementAndGet()
                 }
             } finally {
                 updates.cancel()
+                if (showsDevices.get()) withContext(NonCancellable + Dispatchers.Main) { playerConnection.stopCastDiscovery() }
             }
         }
     }
@@ -196,6 +230,7 @@ internal class WearRequestHandler(
     private fun remoteState(): WearRemoteState {
         val audio = context.getSystemService(AudioManager::class.java)
         val song = playerConnection.currentSong.value
+        val device = playbackDevice()
         val djBlock = playerConnection.queueState.value.djBlock
         return WearRemoteState(
             song = song?.toWearSong(),
@@ -206,9 +241,40 @@ internal class WearRequestHandler(
             isSmartShuffled = playerConnection.smartShuffleEnabled.value,
             repeatMode = playerConnection.repeatMode.value,
             isLiked = song != null && SongLikeState.isLiked(song.id),
-            volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC),
+            volume =
+                if (device == null) {
+                    audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                } else {
+                    playerConnection.volume.value
+                },
+            deviceName = device?.name,
             dj = WearDjState(djBlock?.theme?.name, djBlock?.label, djStatus),
         )
+    }
+
+    private fun playbackDevice(): CastDevice? =
+        playerConnection.castState.value
+            .takeIf { it.isConnected }
+            ?.device
+
+    private fun devices(): List<WearDevice> {
+        val active = playbackDevice()
+        val phone = WearDevice(THIS_DEVICE_ID, deviceName(context), CastProtocol.METROLIST, CastDeviceKind.PHONE, isActive = active == null)
+        val others =
+            (listOfNotNull(active) + playerConnection.castDevices.value)
+                .distinctBy { it.id }
+                .filterNot { it.id == THIS_DEVICE_ID || it.id == WearProtocol.WATCH_DEVICE_ID }
+        return listOf(phone) + others.map { WearDevice(it.id, it.name, it.protocol, it.kind, isActive = it.id == active?.id) }
+    }
+
+    private fun playOn(deviceId: String) {
+        val device =
+            if (deviceId == THIS_DEVICE_ID || deviceId == WearProtocol.WATCH_DEVICE_ID) {
+                CastDevice(deviceId, name = "", protocol = CastProtocol.METROLIST, host = "", port = 0)
+            } else {
+                playerConnection.castDevices.value.firstOrNull { it.id == deviceId }
+            }
+        device?.let(playerConnection::castTo)
     }
 
     private fun upcomingQueue(): List<WearQueueEntry> {
@@ -251,6 +317,18 @@ internal class WearRequestHandler(
                 playerConnection.skipToPrevious()
             }
 
+            is WearRemoteCommand.SetPlaying -> {
+                if (command.isPlaying) playerConnection.resumePlayback() else playerConnection.pausePlayback()
+            }
+
+            is WearRemoteCommand.SeekTo -> {
+                playerConnection.seekTo(command.positionMs)
+            }
+
+            WearRemoteCommand.MoveToPhone -> {
+                Unit
+            }
+
             WearRemoteCommand.ToggleShuffle -> {
                 playerConnection.toggleShuffle()
             }
@@ -264,6 +342,10 @@ internal class WearRequestHandler(
             }
 
             is WearRemoteCommand.SetVolume -> {
+                if (playbackDevice() != null) {
+                    playerConnection.setVolume(command.volume.coerceIn(0f, 1f))
+                    return
+                }
                 val audio = context.getSystemService(AudioManager::class.java)
                 val level = (command.volume.coerceIn(0f, 1f) * audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)).roundToInt()
                 audio.setStreamVolume(AudioManager.STREAM_MUSIC, level, 0)
@@ -304,7 +386,11 @@ internal class WearRequestHandler(
                 playerConnection.skipToQueueEntry(command.key, backward = false)
             }
 
-            WearRemoteCommand.ShowQueue -> {}
+            is WearRemoteCommand.PlayOn -> {
+                playOn(command.deviceId)
+            }
+
+            WearRemoteCommand.ShowQueue, WearRemoteCommand.ShowDevices -> {}
         }
     }
 

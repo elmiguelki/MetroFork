@@ -9,7 +9,26 @@
                 <action android:name="com.google.android.gms.wearable.CHANNEL_EVENT" />
                 <data
                     android:host="*"
-                    android:pathPrefix="/metrolist/v1/"
+                    android:path="/metrolist/v1/remote"
+                    android:scheme="wear" />
+                <data
+                    android:host="*"
+                    android:path="/metrolist/v1/player"
+                    android:scheme="wear" />
+            </intent-filter>
+        </service>
+        <service
+            android:name="com.metrolist.android.wear.WearTransferService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.CHANNEL_EVENT" />
+                <data
+                    android:host="*"
+                    android:path="/metrolist/v1/sync"
+                    android:scheme="wear" />
+                <data
+                    android:host="*"
+                    android:path="/metrolist/v1/song"
                     android:scheme="wear" />
             </intent-filter>
         </service>

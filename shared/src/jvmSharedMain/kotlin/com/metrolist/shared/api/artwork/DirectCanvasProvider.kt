@@ -5,6 +5,9 @@ import com.metrolist.shared.network.HttpFailureLog
 import com.metrolist.shared.network.readTextLimited
 import com.metrolist.shared.network.sharedHttpTransportHandlesFailures
 import com.metrolist.shared.settings.Settings
+import com.metrolist.shared.spotifyconnect.obj
+import com.metrolist.shared.spotifyconnect.searchTracks
+import com.metrolist.shared.spotifyconnect.text
 import com.metrolist.shared.state.GlobalYouTube
 import com.metrolist.shared.youtube.logging.YtLogger
 import io.ktor.client.HttpClient
@@ -20,12 +23,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.add
-import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import meow.nyx.spotlib.LogLevel
 import meow.nyx.spotlib.SpotifyClient
@@ -134,60 +133,22 @@ class DirectCanvasProvider(
         album: String?,
         duration: Long?,
     ): String? {
-        val variables =
-            buildJsonObject {
-                put("query", "$title $artist")
-                put("limit", 10)
-                put("offset", 0)
-                put("numberOfTopResults", 10)
-                put("includeArtistHasConcertsField", false)
-                put("includeAudiobooks", true)
-                put("includeAuthors", false)
-                put("includePreReleases", true)
-                put("includeAlbumPreReleases", false)
-                put("includeEpisodeContentRatingsV2", true)
-                put(
-                    "sectionFilters",
-                    buildJsonArray {
-                        add("GENERIC")
-                        add("VIDEO_CONTENT")
-                    },
-                )
-            }
-        val search = client.canvasQuery("searchTopResultsList", SPOTIFY_SEARCH_HASH, variables)
-        val items =
-            search
-                .obj("data")
-                ?.obj("searchV2")
-                ?.obj("topResultsV2")
-                ?.array("itemsV2")
-                .orEmpty()
+        val tracks = client.searchTracks(title, artist)
         val attemptedTrackIds = mutableSetOf<String>()
         for (candidateAlbum in listOf(album, null).distinct()) {
-            for (item in items.take(10)) {
-                val track = (item as? JsonObject)?.obj("item")?.obj("data") ?: continue
-                if (track.text("__typename") != "Track") continue
-                val id = track.text("id") ?: continue
-                val artistNames =
-                    track
-                        .obj("artists")
-                        ?.array("items")
-                        .orEmpty()
-                        .mapNotNull {
-                            (it as? JsonObject)?.obj("profile")?.text("name")
-                        }
-                val artists = artistNames.joinToString(", ")
+            for (track in tracks) {
+                val id = track.id
                 if (!matches(
                         title,
                         artist,
                         candidateAlbum,
                         duration,
-                        track.text("name"),
-                        artists,
-                        track.obj("albumOfTrack")?.text("name"),
-                        track.obj("duration")?.text("totalMilliseconds")?.toLongOrNull(),
+                        track.title,
+                        track.artists.joinToString(", "),
+                        track.album,
+                        track.durationMs,
                         primaryArtist,
-                        artistNames.firstOrNull(),
+                        track.artists.firstOrNull(),
                     )
                 ) {
                     continue
@@ -248,7 +209,6 @@ class DirectCanvasProvider(
 
     companion object {
         private const val SPOTIFY_CANVAS_HASH = "575138ab27cd5c1b3e54da54d0a7cc8d85485402de26340c2145f0f6bb5e7a9f"
-        private const val SPOTIFY_SEARCH_HASH = "12d940b3f7381506a82ff5382eb59b0ed65118656e6bcdfbe4cebc528f75d29d"
 
         internal fun trustedMedia(url: String?): Boolean = url != null && trustedHost(url, setOf("scdn.co"))
 
@@ -303,9 +263,3 @@ class DirectCanvasProvider(
         }
     }
 }
-
-private fun JsonObject.obj(key: String): JsonObject? = this[key] as? JsonObject
-
-private fun JsonObject.array(key: String): JsonArray? = this[key] as? JsonArray
-
-private fun JsonObject.text(key: String): String? = this[key]?.jsonPrimitive?.content

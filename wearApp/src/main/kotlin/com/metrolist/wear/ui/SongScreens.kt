@@ -41,7 +41,7 @@ fun SongOptionsScreen(
     val view by library.view.collectAsState()
     val playback by player.state.collectAsState()
     val phoneRequest = rememberPhoneRequest()
-    val isPhonePlaying = koinInject<PhonePlayback>().song.collectAsState().value != null
+    val isPhonePlaying = koinInject<PhonePlayback>().playing.collectAsState().value != null
     // Without a choice of device, the buttons need no explanation.
     val onWatch = if (isPhonePlaying) stringResource(Res.string.wear_on_watch) else null
     val onPhone = stringResource(Res.string.wear_on_phone)

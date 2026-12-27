@@ -43,6 +43,15 @@
                 <action android:name="com.google.wear.services.media.action.REMOTE_MEDIA_ACTIVITY" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+            <!-- The phone opens the player with this link when it sends music. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="player"
+                    android:scheme="${applicationId}" />
+            </intent-filter>
         </activity>
 
         <service
@@ -63,6 +72,13 @@
                 <data
                     android:host="*"
                     android:path="/metrolist/library-changed"
+                    android:scheme="wear" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data
+                    android:host="*"
+                    android:path="/metrolist/play"
                     android:scheme="wear" />
             </intent-filter>
             <intent-filter>

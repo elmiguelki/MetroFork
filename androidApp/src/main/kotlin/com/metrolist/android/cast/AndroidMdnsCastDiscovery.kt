@@ -11,6 +11,7 @@ import android.os.ext.SdkExtensions
 import com.metrolist.shared.cast.CastDevice
 import com.metrolist.shared.cast.CastError
 import com.metrolist.shared.cast.CastProtocol
+import com.metrolist.shared.cast.MDNS_CAPABILITIES_KEY
 import com.metrolist.shared.cast.MdnsCastDiscovery
 import com.metrolist.shared.cast.mdnsCastDevice
 import com.metrolist.shared.cast.mdnsCastDeviceId
@@ -215,6 +216,7 @@ class AndroidMdnsCastDiscovery(
                             serviceInfo.port,
                             serviceInfo.attributes[protocol.mdnsNameKey()]?.toString(Charsets.UTF_8),
                             serviceInfo.attributes[protocol.mdnsLocationKey()]?.toString(Charsets.UTF_8),
+                            serviceInfo.attributes[MDNS_CAPABILITIES_KEY]?.toString(Charsets.UTF_8),
                         )?.let { onDeviceFound?.invoke(it) }
                         finishResolution(this)
                     }

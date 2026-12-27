@@ -588,6 +588,11 @@ configurations
 
 // AGP creates a dependency configuration for a flavor and a build type together only when the build
 // initializes it, so the crash-reporting SDK is declared per variant instead of per build type.
+// Robolectric brings the desktop build of Conscrypt. The Android one has the same classes and no native library for a computer.
+configurations
+    .matching { it.name.endsWith("UnitTestRuntimeClasspath") }
+    .configureEach { exclude(group = "org.conscrypt", module = "conscrypt-android") }
+
 val standardReleaseImplementation = configurations.create("standardReleaseImplementation")
 val standardBenchmarkImplementation = configurations.create("standardBenchmarkImplementation")
 
@@ -640,6 +645,9 @@ dependencies {
     implementation(libs.splashscreen)
     // Google Play services links the watch, so the FOSS flavor ships without it.
     "standardImplementation"(libs.play.services.wearable)
+    "standardImplementation"(libs.wear.remote.interactions)
+    "standardImplementation"(libs.libadb.android)
+    "standardImplementation"(libs.conscrypt.android)
     "standardImplementation"(libs.coroutines.play.services)
 
     if (includeCrashReporting) {

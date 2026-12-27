@@ -1,5 +1,6 @@
 package com.metrolist.wear.sync
 
+import com.metrolist.shared.wear.WearDevice
 import com.metrolist.shared.wear.WearProtocol
 import com.metrolist.shared.wear.WearQueueEntry
 import com.metrolist.shared.wear.WearRemoteCommand
@@ -38,17 +39,22 @@ class PhoneRemote(
     /** The current song and what follows it. Null until the phone answers an [observe] that asks for it. */
     val queue: StateFlow<List<WearQueueEntry>?> = mutableQueue
 
+    private val mutableDevices = MutableStateFlow<List<WearDevice>?>(null)
+
+    /** Where the music can play, without this watch. Null until the phone answers an [observe] that asks for it. */
+    val devices: StateFlow<List<WearDevice>?> = mutableDevices
+
     fun send(command: WearRemoteCommand) {
         commands.trySend(command)
     }
 
-    /** Stays connected until cancelled. */
-    suspend fun observe(withQueue: Boolean = false) =
+    /** Stays connected until cancelled. [request] asks for more than the player's state. */
+    suspend fun observe(request: WearRemoteCommand? = null) =
         observing.withLock {
             try {
                 while (true) {
                     try {
-                        connect(withQueue)
+                        connect(request)
                     } catch (error: CancellationException) {
                         throw error
                     } catch (error: IOException) {
@@ -60,22 +66,24 @@ class PhoneRemote(
             } finally {
                 mutableState.value = null
                 mutableQueue.value = null
+                mutableDevices.value = null
                 isUnavailable.value = false
                 // Not at the start: the watch's text input delivers its answer before the screen connects again.
                 while (commands.tryReceive().isSuccess) Unit
             }
         }
 
-    private suspend fun connect(withQueue: Boolean) =
+    private suspend fun connect(request: WearRemoteCommand?) =
         link.open(WearProtocol.OP_REMOTE).useCancellable { connection ->
             coroutineScope {
-                if (withQueue) connection.send<WearRemoteCommand>(WearRemoteCommand.ShowQueue)
+                request?.let { connection.send(it) }
                 val sender = launch { for (command in commands) connection.send(command) }
                 try {
                     while (isActive) {
                         val state = connection.receive<WearRemoteState>()
                         mutableState.value = state
                         state.queue?.let { mutableQueue.value = it }
+                        state.devices?.let { mutableDevices.value = it }
                         isUnavailable.value = false
                     }
                 } finally {
@@ -92,7 +100,11 @@ class PhoneRemote(
         title: String? = null,
     ): Boolean {
         val songId = songs[startIndex].id
-        return request(WearRemoteCommand.PlayQueue(songs, startIndex, title, positionMs)) { it.song?.id == songId }
+        // The phone also shows the song while this watch plays it, so the song alone proves nothing.
+        return request(WearRemoteCommand.PlayQueue(songs, startIndex, title, positionMs)) {
+            it.completedCommands > 0 &&
+                it.song?.id == songId
+        }
     }
 
     /** Adds a song to the phone's queue. Reports whether the phone did it. */
@@ -100,6 +112,9 @@ class PhoneRemote(
         song: WearSong,
         playNext: Boolean,
     ): Boolean = request(WearRemoteCommand.AddToQueue(song, playNext)) { it.completedCommands > 0 }
+
+    /** Continues the music on another device. Reports whether the phone passed it on. */
+    suspend fun playOn(deviceId: String): Boolean = request(WearRemoteCommand.PlayOn(deviceId)) { it.completedCommands > 0 }
 
     /** Sends one command on its own channel, so it does not depend on a screen that observes the phone. */
     private suspend fun request(

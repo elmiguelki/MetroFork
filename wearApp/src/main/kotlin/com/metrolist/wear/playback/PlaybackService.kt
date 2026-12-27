@@ -41,6 +41,7 @@ class PlaybackService : MediaSessionService() {
     private val settings by inject<WatchSettings>()
     private val queueStore by inject<QueueStore>()
     private val smartShuffle by inject<SmartShuffle>()
+    private val phoneReporter by inject<PhoneReporter>()
     private val applicationScope by inject<CoroutineScope>()
     private val scope = MainScope()
     private lateinit var session: MediaSession
@@ -67,8 +68,12 @@ class PlaybackService : MediaSessionService() {
             settings.useSpeaker.drop(1).collect { replacePlayer() }
         }
         scope.launch {
-            smartShuffle.state.collect { if (it.isEnabled) smartShuffle.extend(exoPlayer) }
+            smartShuffle.state.collect {
+                if (it.isEnabled) smartShuffle.extend(exoPlayer)
+                phoneReporter.update(exoPlayer)
+            }
         }
+        scope.launch { phoneReporter.run { exoPlayer } }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession = session
@@ -132,7 +137,7 @@ class PlaybackService : MediaSessionService() {
         val player = session.player
         val queue =
             SavedQueue(
-                songs = List(player.mediaItemCount) { player.getMediaItemAt(it).toWearSong() }.filterNotNull(),
+                songs = player.songs(),
                 index = player.currentMediaItemIndex,
                 positionMs = player.currentPosition,
                 repeatMode = player.repeatMode,
@@ -153,6 +158,17 @@ class PlaybackService : MediaSessionService() {
             events: Player.Events,
         ) {
             if (changed.isPlaying) failedSongId = null
+            if (events.containsAny(
+                    Player.EVENT_TIMELINE_CHANGED,
+                    Player.EVENT_MEDIA_ITEM_TRANSITION,
+                    Player.EVENT_IS_PLAYING_CHANGED,
+                    Player.EVENT_POSITION_DISCONTINUITY,
+                    Player.EVENT_REPEAT_MODE_CHANGED,
+                    Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
+                )
+            ) {
+                phoneReporter.update(player)
+            }
             if (events.containsAny(
                     Player.EVENT_TIMELINE_CHANGED,
                     Player.EVENT_MEDIA_ITEM_TRANSITION,

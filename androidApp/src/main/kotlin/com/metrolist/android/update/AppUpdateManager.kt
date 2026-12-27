@@ -29,7 +29,9 @@ import com.metrolist.shared.update.NIGHTLY_TAG
 import com.metrolist.shared.update.ReleaseVersion
 import com.metrolist.shared.update.checkNightly
 import com.metrolist.shared.update.followsNightlyUpdates
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,6 +46,7 @@ import kotlinx.serialization.json.Json
 import okhttp3.Call
 import okhttp3.Request
 import org.jetbrains.compose.resources.getString
+import timber.log.Timber
 import java.io.File
 import java.lang.ref.WeakReference
 import java.security.MessageDigest
@@ -81,6 +84,8 @@ data class GitHubRelease(
             // A release also contains the watch app, which has the same package name and signature.
             return candidates.singleOrNull { it.name.equals("metrolist-wear-$version-movil.apk", ignoreCase = true) }
         }
+    val watchApk: GitHubReleaseAsset?
+        get() = assets.singleOrNull { it.state == "uploaded" && it.name.equals("metrolist-wear-$version-reloj.apk", ignoreCase = true) }
 }
 
 @Serializable
@@ -90,6 +95,11 @@ data class GitHubReleaseAsset(
     val size: Long,
     val digest: String? = null,
     @SerialName("browser_download_url") val downloadUrl: String,
+)
+
+data class WatchApp(
+    val version: String,
+    val packageName: String,
 )
 
 sealed interface AppUpdateState {
@@ -294,19 +304,7 @@ object AppUpdateManager {
                 }
                 if (!crashRecovery) Settings.shared.lastUpdateCheckAttemptTimestamp = System.currentTimeMillis()
                 runCatching {
-                    val request =
-                        Request
-                            .Builder()
-                            .url(RELEASES_URL)
-                            .header("Accept", "application/vnd.github+json")
-                            .header("X-GitHub-Api-Version", "2022-11-28")
-                            .header("User-Agent", "Metrolist/${BuildConfig.VERSION_NAME}")
-                            .build()
-                    val allReleases =
-                        client.newCall(request).execute().use { response ->
-                            check(response.isSuccessful) { "GitHub returned ${response.code}" }
-                            json.decodeFromString<List<GitHubRelease>>(checkNotNull(response.body).string())
-                        }
+                    val allReleases = fetchReleases()
                     val publicReleases =
                         allReleases
                             .filter { release -> !release.draft && ReleaseVersion.parse(release.version) != null }
@@ -344,6 +342,70 @@ object AppUpdateManager {
                     cached
                 }
             }
+        }
+
+    private fun fetchReleases(): List<GitHubRelease> {
+        val request =
+            Request
+                .Builder()
+                .url(RELEASES_URL)
+                .header("Accept", "application/vnd.github+json")
+                .header("X-GitHub-Api-Version", "2022-11-28")
+                .header("User-Agent", "Metrolist/${BuildConfig.VERSION_NAME}")
+                .build()
+        return client.newCall(request).execute().use { response ->
+            check(response.isSuccessful) { "GitHub returned ${response.code}" }
+            json.decodeFromString<List<GitHubRelease>>(checkNotNull(response.body).string())
+        }
+    }
+
+    /** Downloads the newest watch app into [file]. Null when that fails or the file is not the published one. */
+    suspend fun downloadWatchApp(
+        context: Context,
+        file: File,
+        onProgress: (percent: Int) -> Unit,
+    ): WatchApp? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val release =
+                    fetchReleases()
+                        .filter { it.isPublishedStable && it.watchApk != null }
+                        .maxWithOrNull { left, right -> compareVersions(left.version, right.version) }
+                checkNotNull(release) { "No release has a watch app" }
+                val asset = checkNotNull(release.watchApk)
+                check(asset.size in 1..MAX_APK_BYTES) { "Invalid watch app size" }
+                val request =
+                    Request
+                        .Builder()
+                        .url(asset.downloadUrl)
+                        .header("User-Agent", "Metrolist/${BuildConfig.VERSION_NAME}")
+                        .build()
+                client.newCall(request).execute().use { response ->
+                    check(response.isSuccessful) { "Download returned ${response.code}" }
+                    file.outputStream().use { output ->
+                        val input = checkNotNull(response.body).byteStream()
+                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                        var downloaded = 0L
+                        while (true) {
+                            ensureActive()
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            downloaded += count
+                            check(downloaded <= asset.size) { "Watch app exceeded the expected size" }
+                            output.write(buffer, 0, count)
+                            onProgress((downloaded * 100 / asset.size).toInt())
+                        }
+                    }
+                }
+                check(verifyDigest(file, asset.digest)) { "Watch app digest mismatch" }
+                // A debug build has another package name and signature than the published watch app.
+                check(BuildConfig.DEBUG || verifyApkIdentity(context, file)) { "Watch app signature mismatch" }
+                val archive = checkNotNull(context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)) { "Unreadable watch app" }
+                WatchApp(release.version, archive.packageName)
+            }.onFailure {
+                if (it is CancellationException) throw it
+                Timber.tag("WatchInstaller").w(it, "Watch app download failed")
+            }.getOrNull()
         }
 
     suspend fun download(

@@ -13,7 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
-enum class PhoneAction { PLAY, PLAY_NEXT, ADD_TO_QUEUE }
+enum class PhoneAction { PLAY, PLAY_NEXT, ADD_TO_QUEUE, PLAY_ON }
 
 /** The action that a screen asked the phone for. */
 class PhoneRequest(

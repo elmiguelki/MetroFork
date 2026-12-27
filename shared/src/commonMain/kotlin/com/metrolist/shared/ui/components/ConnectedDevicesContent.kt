@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -36,7 +35,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -44,8 +42,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.metrolist.shared.cast.CastConnectionStatus
 import com.metrolist.shared.cast.CastDevice
+import com.metrolist.shared.cast.CastDeviceKind
+import com.metrolist.shared.cast.CastProtocol
 import com.metrolist.shared.cast.CastState
 import com.metrolist.shared.deviceconnect.DcSyncState
+import com.metrolist.shared.deviceconnect.DeviceConnectDeviceType
 import com.metrolist.shared.deviceconnect.DeviceConnectManager
 import com.metrolist.shared.deviceconnect.DeviceConnectPlaybackStatus
 import com.metrolist.shared.generated.resources.Res
@@ -72,6 +73,20 @@ import com.metrolist.shared.ui.utils.toPolygonShape
 import com.metrolist.shared.ui.utils.verticalScrollWithDrag
 import org.jetbrains.compose.resources.stringResource
 
+private val DeviceConnectDeviceType.kind: CastDeviceKind?
+    get() =
+        when (this) {
+            DeviceConnectDeviceType.ANDROID_PHONE, DeviceConnectDeviceType.IOS -> CastDeviceKind.PHONE
+            DeviceConnectDeviceType.DESKTOP -> CastDeviceKind.COMPUTER
+            DeviceConnectDeviceType.ANDROID_AUTO -> CastDeviceKind.CAR
+            DeviceConnectDeviceType.WEAR_OS -> CastDeviceKind.WATCH
+            DeviceConnectDeviceType.UNKNOWN -> null
+        }
+
+private val CastDevice?.isListed: Boolean get() =
+    Settings.shared.castEnabled || this?.protocol == CastProtocol.SPOTIFY ||
+        this?.protocol == CastProtocol.METROLIST
+
 @Composable
 fun ConnectedDevicesContent(
     devices: List<CastDevice>,
@@ -88,8 +103,8 @@ fun ConnectedDevicesContent(
     onOpenIntegrations: (() -> Unit)? = null,
     closeButtonModifier: Modifier = Modifier,
 ) {
-    val activeCast = castState.device.takeIf { Settings.shared.castEnabled && castState.status != CastConnectionStatus.DISCONNECTED }
-    val availableCast = devices.filter { Settings.shared.castEnabled && it.id != activeCast?.id }
+    val activeCast = castState.device.takeIf { it.isListed && castState.status != CastConnectionStatus.DISCONNECTED }
+    val availableCast = devices.filter { it.isListed && it.id != activeCast?.id }
     val peers = deviceState?.peers.orEmpty().filter { it.state == DeviceConnectManager.PeerState.CONNECTED }
     val activePeer = peers.firstOrNull { it.id == syncState.targetId && it.id != deviceState?.localDeviceId }
     val availablePeers = peers.filterNot { it.id == activePeer?.id }
@@ -139,7 +154,8 @@ fun ConnectedDevicesContent(
                                 } else {
                                     protocolName(device.protocol)
                                 },
-                            icon = MetrolistIcons.Outlined.Cast,
+                            kind = device.kind,
+                            protocol = device.protocol,
                             index = 0,
                             count = count,
                             onClick = onDisconnectCast,
@@ -151,7 +167,8 @@ fun ConnectedDevicesContent(
                         ConnectedDeviceRow(
                             name = peer.name,
                             subtitle = stringResource(Res.string.app_name),
-                            icon = MetrolistIcons.Outlined.Devices,
+                            kind = peer.deviceType.kind,
+                            protocol = CastProtocol.METROLIST,
                             index = count - 1,
                             count = count,
                             connected = true,
@@ -175,7 +192,8 @@ fun ConnectedDevicesContent(
                         ConnectedDeviceRow(
                             device.name,
                             protocolName(device.protocol),
-                            MetrolistIcons.Outlined.Cast,
+                            device.kind,
+                            device.protocol,
                             index,
                             count,
                             enabled = castState.status != CastConnectionStatus.CONNECTING,
@@ -186,7 +204,8 @@ fun ConnectedDevicesContent(
                         ConnectedDeviceRow(
                             peer.name,
                             stringResource(Res.string.app_name),
-                            MetrolistIcons.Outlined.Devices,
+                            peer.deviceType.kind,
+                            CastProtocol.METROLIST,
                             index + availableCast.size,
                             count,
                             enabled = !castState.isConnected && castState.status != CastConnectionStatus.CONNECTING,
@@ -309,7 +328,8 @@ private fun EmptyDeviceSection(label: String) {
 private fun ConnectedDeviceRow(
     name: String,
     subtitle: String,
-    icon: ImageVector,
+    kind: CastDeviceKind?,
+    protocol: CastProtocol,
     index: Int,
     count: Int,
     onClick: () -> Unit,
@@ -334,12 +354,7 @@ private fun ConnectedDeviceRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(
-                Modifier.size(40.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
-            }
+            PlaybackDeviceIcon(kind, protocol)
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.titleMedium)
                 Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

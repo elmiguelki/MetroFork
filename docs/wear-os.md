@@ -12,7 +12,18 @@ The messages are defined in `com.metrolist.shared.wear.WearProtocol`. Every oper
 | --- | --- |
 | `/metrolist/v1/sync` | The watch sends its known revision and queued edits. The phone applies the edits and answers with their outcomes, plus the library if it changed. |
 | `/metrolist/v1/song` | The phone sends the audio of one song, from its own storage when it has it. |
-| `/metrolist/v1/remote` | The watch shows and controls the phone's player for as long as the channel is open. `ShowQueue` adds the current song and the next 99 to the states, and the phone sends them again only when they change. |
+| `/metrolist/v1/remote` | The watch shows and controls the phone's player for as long as the channel is open. `ShowQueue` adds the current song and the next 99 to the states, and the phone sends them again only when they change. `deviceName` names another device that plays instead of the phone, and the volume is then that device's. |
+| `/metrolist/v1/player` | The phone shows and controls what the watch plays by itself. The watch keeps the channel open while it plays and for ten minutes after a pause, and sends a state only when something changes, because the phone counts the position on. `MoveToPhone` makes the watch hand its queue over. |
+
+`ShowDevices` adds the phone, the other Spotify devices and the cast receivers to the states of the remote channel, and `PlayOn` moves the music to one of them or to the watch.
+
+To play on the watch, the phone sends the message `/metrolist/play` with up to 100 songs and the position. It first opens the watch app with the link `<package name>://player`, because Wear OS only lets an open app start playback and ask for headphones. The music goes on where it was until the watch reports that it plays.
+
+The system's panel for choosing headphones closes the app for a moment. `PlaybackClient` therefore keeps the player for two minutes after the app closes, so the music can start once they are chosen.
+
+A `WearableListenerService` handles its events one at a time. On the phone, `WearTransferService` answers `sync` and `song`, which can take many seconds, and `WearDataLayerService` answers the other two. In a single service, the phone would only notice that the watch plays after sending it the whole song.
+
+`ActivePlayer` decides what the watch shows as playing: its own player while that plays, otherwise what the phone reports in `/metrolist/now-playing`. That includes Spotify on another device. When both are paused, the last one that played or that was chosen stays.
 
 When its library changes, the phone writes the data item `/metrolist/library-changed`, which wakes the watch to sync. `/metrolist/now-playing` holds the song that plays on the phone, so `PhonePlayback` knows it without opening a channel.
 
@@ -57,4 +68,10 @@ The phone app looks for updates in this fork's GitHub releases. It only finds a 
 3. Name the phone APK `metrolist-wear-<appVersion>-movil.apk`. Name the watch APK `metrolist-wear-<appVersion>-reloj.apk`.
 4. Publish it as a normal release. Drafts and prereleases are not offered.
 
-Sign every release with the same keystore. The watch app does not update itself, so install its APK by hand.
+Sign every release with the same keystore. The watch app does not update itself.
+
+## Installing from the phone
+
+Settings > Integrations > Watch app installs the newest `-reloj.apk` of the fork's releases. Android only lets another device install apps through debugging, so `WatchDebugConnection` finds the watch's wireless debugging with mDNS and pairs with the code that the watch shows. It accepts only devices whose `ro.build.characteristics` contains `watch`. The download has to match GitHub's digest, and in release builds the phone app's own signature.
+
+The debugging key stays in `noBackupFilesDir`. [libadb-android](https://github.com/MuntashirAkon/libadb-android) speaks the protocol and needs its own Conscrypt, because Android does not offer apps the TLS key export that pairing uses. The FOSS flavor has neither.

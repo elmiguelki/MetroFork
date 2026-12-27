@@ -6,13 +6,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.items
+import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.FilledTonalIconButton
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.SurfaceTransformation
@@ -42,8 +47,10 @@ import com.metrolist.shared.wear.WearPlaylist
 import com.metrolist.shared.wear.WearProtocol
 import com.metrolist.wear.data.LibraryStore
 import com.metrolist.wear.data.OfflineStore
+import com.metrolist.wear.playback.ActivePlayer
 import com.metrolist.wear.playback.PlaybackClient
 import com.metrolist.wear.playback.WatchSettings
+import com.metrolist.wear.sync.PhonePlayback
 import com.metrolist.wear.sync.SyncManager
 import com.metrolist.wear.sync.SyncStatus
 import org.jetbrains.compose.resources.pluralStringResource
@@ -61,15 +68,36 @@ fun HomeScreen(navigator: Navigator) {
     val view by library.view.collectAsState()
     val offline by koinInject<OfflineStore>().state.collectAsState()
     val playback by koinInject<PlaybackClient>().state.collectAsState()
+    val playingElsewhere by koinInject<PhonePlayback>().playing.collectAsState()
+    val isElsewhere by koinInject<ActivePlayer>().isElsewhere.collectAsState()
     val syncStatus by sync.status.collectAsState()
     val useSpeaker by settings.useSpeaker.collectAsState()
     val createPlaylist = rememberTextInput(stringResource(Res.string.playlist_name)) { navigator.playlist(library.createPlaylist(it)) }
 
-    ListScreen { spec ->
-        playback.song?.let { song ->
+    val elsewhere = playingElsewhere?.takeIf { isElsewhere }
+    val currentSong = elsewhere?.song ?: playback.song
+    val list = rememberTransformingLazyColumnState()
+    var showedSong by rememberSaveable { mutableStateOf(false) }
+    val hasSong = currentSong != null
+    LaunchedEffect(hasSong) {
+        // The song is known after the list is on screen, which would keep it above the visible part.
+        if (hasSong && !showedSong && !list.lastScrolledForward) list.scrollToItem(0)
+        showedSong = hasSong
+    }
+
+    ListScreen(list) { spec ->
+        currentSong?.let { song ->
             item(key = "now-playing-header") { Header(stringResource(Res.string.now_playing), spec) }
             item(key = "now-playing") {
-                MediaButton(song.title, song.subtitle(), song.thumbnail, spec, onClick = navigator::player, isCurrent = playback.isPlaying)
+                MediaButton(
+                    song.title,
+                    song.subtitle(),
+                    song.thumbnail,
+                    spec,
+                    onClick = navigator::player,
+                    isCurrent =
+                        elsewhere?.isPlaying ?: playback.isPlaying,
+                )
             }
         }
         item(key = "actions") {

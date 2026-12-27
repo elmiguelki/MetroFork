@@ -20,6 +20,8 @@ import com.metrolist.wear.data.OfflineStore
 import com.metrolist.wear.download.DownloadWorker
 import com.metrolist.wear.download.SongFetcher
 import com.metrolist.wear.download.StreamCache
+import com.metrolist.wear.playback.ActivePlayer
+import com.metrolist.wear.playback.PhoneReporter
 import com.metrolist.wear.playback.PlaybackClient
 import com.metrolist.wear.playback.QueueStore
 import com.metrolist.wear.playback.SmartShuffle
@@ -98,5 +100,7 @@ private val wearModule =
         single { WatchSettings(androidContext()) }
         single { QueueStore(androidContext()) }
         single { SmartShuffle(get(), get()) }
+        single { PhoneReporter(androidContext(), get(), get(), get()) }
         single { PlaybackClient(androidContext(), get(), get()) }
+        single { ActivePlayer(get(), get(), get()) }
     }

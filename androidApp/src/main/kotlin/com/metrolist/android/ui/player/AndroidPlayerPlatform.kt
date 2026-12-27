@@ -171,7 +171,11 @@ class AndroidPlayerPlatform(
                 }
             }
         return launch@{
-            if (!Settings.shared.castEnabled) return@launch
+            // Spotify's devices are reached over the internet.
+            if (!Settings.shared.castEnabled) {
+                if (Settings.shared.spotifyConnectEnabled) onShowCastDialog()
+                return@launch
+            }
             if (
                 Build.VERSION.SDK_INT < 37 ||
                 ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
