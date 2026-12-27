@@ -44,6 +44,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import okhttp3.Call
 import okhttp3.Request
@@ -85,10 +86,10 @@ data class GitHubRelease(
                         BLOCKED_APK_MARKERS.none { marker -> asset.name.contains(marker, ignoreCase = true) }
                 }
             // A release also contains the watch app, which has the same package name and signature.
-            return candidates.singleOrNull { it.name.equals("metrolist-wear-$version-movil.apk", ignoreCase = true) }
+            return candidates.singleOrNull { it.name.equals("metrolist-fork-$version-phone.apk", ignoreCase = true) }
         }
     val watchApk: GitHubReleaseAsset?
-        get() = assets.singleOrNull { it.state == "uploaded" && it.name.equals("metrolist-wear-$version-reloj.apk", ignoreCase = true) }
+        get() = assets.singleOrNull { it.state == "uploaded" && it.name.equals("metrolist-fork-$version-wearOs.apk", ignoreCase = true) }
 }
 
 @Serializable
@@ -152,8 +153,8 @@ enum class UpdateFailure { CHECK, NO_APK, DOWNLOAD, DIGEST, INSTALL }
 
 object AppUpdateManager {
     const val CHANNEL_ID = "updates"
-    private const val RELEASES_URL = "https://api.github.com/repos/elmiguelki/Metrolist/releases?per_page=50"
-    private const val NIGHTLY_RELEASE_URL = "https://api.github.com/repos/elmiguelki/Metrolist/releases/tags/$NIGHTLY_TAG"
+    private const val RELEASES_URL = "https://api.github.com/repos/elmiguelki/MetroFork/releases?per_page=50"
+    private const val NIGHTLY_RELEASE_URL = "https://api.github.com/repos/elmiguelki/MetroFork/releases/tags/$NIGHTLY_TAG"
     private const val NOTIFICATION_ID = 1400
     private const val INSTALL_RESULT_NOTIFICATION_ID = 1401
     private const val INSTALL_PROMPT_NOTIFICATION_ID = 1402
@@ -374,7 +375,31 @@ object AppUpdateManager {
         }
     }
 
-    /** Downloads the newest watch app into [file]. Null when that fails or the file is not the published one. */
+    /** The release with the watch app for this phone app, or the newest one when this version is not published. */
+    private fun findWatchRelease(): GitHubRelease? {
+        val releases = fetchReleases().filter { it.isPublishedStable && it.watchApk != null }
+        return releases.firstOrNull { it.version == currentVersion }
+            ?: releases.maxWithOrNull { left, right -> compareVersions(left.version, right.version) }
+    }
+
+    /** The version that [downloadWatchApp] would download. Null without a release or a connection. */
+    suspend fun watchAppVersion(): String? =
+        withContext(Dispatchers.IO) {
+            try {
+                findWatchRelease()?.version
+            } catch (error: IOException) {
+                Timber.tag("WatchInstaller").d(error, "Watch app version unavailable")
+                null
+            } catch (error: IllegalStateException) {
+                Timber.tag("WatchInstaller").d(error, "Watch app version unavailable")
+                null
+            } catch (error: SerializationException) {
+                Timber.tag("WatchInstaller").w(error, "Unreadable releases")
+                null
+            }
+        }
+
+    /** Downloads the watch app of [findWatchRelease] into [file]. Null when that fails or the file is not the published one. */
     suspend fun downloadWatchApp(
         context: Context,
         file: File,
@@ -382,11 +407,7 @@ object AppUpdateManager {
     ): WatchApp? =
         withContext(Dispatchers.IO) {
             runCatching {
-                val release =
-                    fetchReleases()
-                        .filter { it.isPublishedStable && it.watchApk != null }
-                        .maxWithOrNull { left, right -> compareVersions(left.version, right.version) }
-                checkNotNull(release) { "No release has a watch app" }
+                val release = checkNotNull(findWatchRelease()) { "No release has a watch app" }
                 val asset = checkNotNull(release.watchApk)
                 check(asset.size in 1..MAX_APK_BYTES) { "Invalid watch app size" }
                 val request =
@@ -1156,6 +1177,6 @@ object AppUpdateManager {
 }
 
 private const val CHECK_INTERVAL_MILLIS = 60 * 60 * 1_000L
-private const val CACHE_SOURCE = "github-releases-elmiguelki-v1"
+private const val CACHE_SOURCE = "github-releases-elmiguelki-v2"
 private const val FORK_TAG_PREFIX = "wear-"
 private val BLOCKED_APK_MARKERS = listOf("debug", "unsigned", "unaligned", "test", "benchmark")
