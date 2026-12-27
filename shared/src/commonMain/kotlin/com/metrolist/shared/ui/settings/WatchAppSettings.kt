@@ -29,6 +29,7 @@ import com.metrolist.shared.generated.resources.watch_app_linked_other
 import com.metrolist.shared.generated.resources.watch_app_linked_same
 import com.metrolist.shared.generated.resources.watch_app_linked_unknown
 import com.metrolist.shared.generated.resources.watch_app_missing
+import com.metrolist.shared.generated.resources.watch_app_none_found
 import com.metrolist.shared.generated.resources.watch_app_not_installed
 import com.metrolist.shared.generated.resources.watch_app_overview
 import com.metrolist.shared.generated.resources.watch_app_pairing
@@ -93,6 +94,8 @@ data class WatchAppSettingsHost(
     val linkedWatch: LinkedWatch?,
     /** The connected one comes first. */
     val devices: List<WatchDebugDevice>,
+    /** The search has run for a while without a result. */
+    val foundNothing: Boolean,
     /** Asks for the permission to find devices. Null when it is not needed or was granted. */
     val onAllowLocalNetwork: (() -> Unit)?,
     val onDeviceClick: (WatchDebugDevice) -> Unit,
@@ -167,7 +170,14 @@ internal fun SettingsUiRegistryBuilder.watchAppPage(host: WatchAppSettingsHost) 
             } else {
                 info(
                     id = "watchAppSteps",
-                    title = stringResource(if (host.devices.isEmpty()) Res.string.watch_app_searching else Res.string.watch_app_missing),
+                    title =
+                        stringResource(
+                            when {
+                                host.devices.isNotEmpty() -> Res.string.watch_app_missing
+                                host.foundNothing -> Res.string.watch_app_none_found
+                                else -> Res.string.watch_app_searching
+                            },
+                        ),
                     description = stringResource(Res.string.watch_app_steps),
                 )
             }

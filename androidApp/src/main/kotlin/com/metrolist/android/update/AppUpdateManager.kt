@@ -101,6 +101,12 @@ data class GitHubReleaseAsset(
     @SerialName("browser_download_url") val downloadUrl: String,
 )
 
+private data class WatchRelease(
+    val version: String,
+    val downloadUrl: String,
+    val digest: String?,
+)
+
 data class WatchApp(
     val version: String,
     val packageName: String,
@@ -155,6 +161,7 @@ object AppUpdateManager {
     const val CHANNEL_ID = "updates"
     private const val RELEASES_URL = "https://api.github.com/repos/elmiguelki/MetroFork/releases?per_page=50"
     private const val NIGHTLY_RELEASE_URL = "https://api.github.com/repos/elmiguelki/MetroFork/releases/tags/$NIGHTLY_TAG"
+    private const val DOWNLOAD_URL = "https://github.com/elmiguelki/MetroFork/releases/download"
     private const val NOTIFICATION_ID = 1400
     private const val INSTALL_RESULT_NOTIFICATION_ID = 1401
     private const val INSTALL_PROMPT_NOTIFICATION_ID = 1402
@@ -173,6 +180,8 @@ object AppUpdateManager {
     private val mutableState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
     private val mutableReleases = MutableStateFlow<List<GitHubRelease>>(emptyList())
     private val operationMutex = Mutex()
+
+    @Volatile private var watchRelease: WatchRelease? = null
 
     @Volatile private var activeDownload: Call? = null
     private val autoInstallRunning = AtomicBoolean(false)
@@ -376,10 +385,35 @@ object AppUpdateManager {
     }
 
     /** The release with the watch app for this phone app, or the newest one when this version is not published. */
-    private fun findWatchRelease(): GitHubRelease? {
-        val releases = fetchReleases().filter { it.isPublishedStable && it.watchApk != null }
-        return releases.firstOrNull { it.version == currentVersion }
-            ?: releases.maxWithOrNull { left, right -> compareVersions(left.version, right.version) }
+    private fun findWatchRelease(): WatchRelease? =
+        watchRelease ?: (fetchMatchingWatchRelease() ?: fetchNewestWatchRelease())?.also { watchRelease = it }
+
+    /** Reads the published checksums, since GitHub allows few API requests per hour for everyone on the same network. */
+    private fun fetchMatchingWatchRelease(): WatchRelease? {
+        val folder = "$DOWNLOAD_URL/$FORK_TAG_PREFIX$currentVersion"
+        val fileName = "metrolist-fork-$currentVersion-wearOs.apk"
+        val request =
+            Request
+                .Builder()
+                .url("$folder/SHA256SUMS.txt")
+                .header("User-Agent", "Metrolist/${BuildConfig.VERSION_NAME}")
+                .build()
+        val checksums =
+            client.newCall(request).execute().use { response ->
+                if (response.code == 404) return null
+                check(response.isSuccessful) { "GitHub returned ${response.code}" }
+                checkNotNull(response.body).string()
+            }
+        val checksum = checksums.lineSequence().firstOrNull { it.trim().endsWith("*$fileName") } ?: return null
+        return WatchRelease(currentVersion, "$folder/$fileName", "sha256:${checksum.trim().substringBefore(' ')}")
+    }
+
+    private fun fetchNewestWatchRelease(): WatchRelease? {
+        val release =
+            fetchReleases()
+                .filter { it.isPublishedStable && it.watchApk != null }
+                .maxWithOrNull { left, right -> compareVersions(left.version, right.version) }
+        return release?.watchApk?.let { WatchRelease(release.version, it.downloadUrl, it.digest) }
     }
 
     /** The version that [downloadWatchApp] would download. Null without a release or a connection. */
@@ -408,18 +442,19 @@ object AppUpdateManager {
         withContext(Dispatchers.IO) {
             runCatching {
                 val release = checkNotNull(findWatchRelease()) { "No release has a watch app" }
-                val asset = checkNotNull(release.watchApk)
-                check(asset.size in 1..MAX_APK_BYTES) { "Invalid watch app size" }
                 val request =
                     Request
                         .Builder()
-                        .url(asset.downloadUrl)
+                        .url(release.downloadUrl)
                         .header("User-Agent", "Metrolist/${BuildConfig.VERSION_NAME}")
                         .build()
                 client.newCall(request).execute().use { response ->
                     check(response.isSuccessful) { "Download returned ${response.code}" }
+                    val body = checkNotNull(response.body)
+                    val size = body.contentLength()
+                    check(size in 1..MAX_APK_BYTES) { "Invalid watch app size" }
                     file.outputStream().use { output ->
-                        val input = checkNotNull(response.body).byteStream()
+                        val input = body.byteStream()
                         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                         var downloaded = 0L
                         while (true) {
@@ -427,13 +462,13 @@ object AppUpdateManager {
                             val count = input.read(buffer)
                             if (count < 0) break
                             downloaded += count
-                            check(downloaded <= asset.size) { "Watch app exceeded the expected size" }
+                            check(downloaded <= size) { "Watch app exceeded the expected size" }
                             output.write(buffer, 0, count)
-                            onProgress((downloaded * 100 / asset.size).toInt())
+                            onProgress((downloaded * 100 / size).toInt())
                         }
                     }
                 }
-                check(verifyDigest(file, asset.digest)) { "Watch app digest mismatch" }
+                check(verifyDigest(file, release.digest)) { "Watch app digest mismatch" }
                 // A debug build has another package name and signature than the published watch app.
                 check(BuildConfig.DEBUG || verifyApkIdentity(context, file)) { "Watch app signature mismatch" }
                 val archive = checkNotNull(context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)) { "Unreadable watch app" }

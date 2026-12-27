@@ -10,21 +10,26 @@ import io.github.muntashirakon.adb.AdbStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.retry
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.net.Inet4Address
+import java.net.InetSocketAddress
 import java.net.NetworkInterface
+import java.net.Socket
 import java.security.KeyFactory
 import java.security.KeyPairGenerator
 import java.security.PrivateKey
@@ -84,8 +89,13 @@ internal class WatchDebugConnection(
 
     suspend fun connect(endpoint: DebugEndpoint): WatchConnectionResult =
         try {
+            val isConnected =
+                runInterruptible {
+                    endpoint.checkReachable()
+                    connect(endpoint.host, endpoint.port)
+                }
             when {
-                !runInterruptible { connect(endpoint.host, endpoint.port) } -> WatchConnectionResult.NOT_FOUND
+                !isConnected -> WatchConnectionResult.NOT_FOUND
                 isWatch() -> WatchConnectionResult.CONNECTED
                 else -> WatchConnectionResult.NOT_A_WATCH
             }
@@ -102,40 +112,51 @@ internal class WatchDebugConnection(
 
     /** Null when the app is not on the watch. */
     suspend fun installedVersion(packageName: String): String? =
-        shell("dumpsys package $packageName | grep -m1 versionName=").substringAfter("versionName=", "").trim().ifEmpty { null }
+        shell("dumpsys package $packageName 2>/dev/null | grep -m1 versionName=")
+            .substringAfter("versionName=", "")
+            .lineSequence()
+            .first()
+            .trim()
+            .ifEmpty { null }
 
-    suspend fun shell(command: String): String = runInterruptible { openStream("shell:$command").use { it.readAll() } }
+    suspend fun shell(command: String): String =
+        withTimeoutOrNull(ANSWER_TIMEOUT_MS) {
+            runInterruptible { openStream("shell:$command; echo $END_MARK").use { it.readAnswer() } }
+        } ?: throw IOException("The watch did not answer")
 
     /** The answer of the watch's package manager. */
     suspend fun installPackage(
         file: File,
         onProgress: (percent: Int) -> Unit,
     ): String =
-        runInterruptible {
-            openStream("exec:cmd package install -r -S ${file.length()}").use { stream ->
-                val buffer = ByteArray(BUFFER_BYTES)
-                var sent = 0L
-                file.inputStream().use { input ->
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        stream.write(buffer, 0, count)
-                        sent += count
-                        onProgress((sent * 100 / file.length()).toInt())
+        withTimeoutOrNull(INSTALL_TIMEOUT_MS) {
+            runInterruptible {
+                openStream("exec:cmd package install -r -S ${file.length()}; echo $END_MARK").use { stream ->
+                    val buffer = ByteArray(BUFFER_BYTES)
+                    var sent = 0L
+                    file.inputStream().use { input ->
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            stream.write(buffer, 0, count)
+                            sent += count
+                            onProgress((sent * 100 / file.length()).toInt())
+                        }
                     }
+                    stream.flush()
+                    stream.readAnswer()
                 }
-                stream.flush()
-                stream.readAll()
             }
-        }
+        } ?: throw IOException("The installation did not finish")
 
     private suspend fun isWatch(): Boolean = "watch" in shell("getprop ro.build.characteristics").also { if ("watch" !in it) disconnect() }
 
-    private fun AdbStream.readAll(): String {
+    /** The library waits forever for the end of an answer that is complete before it is read, so [END_MARK] tells the end. */
+    private fun AdbStream.readAnswer(): String {
         val output = ByteArrayOutputStream()
         val buffer = ByteArray(BUFFER_BYTES)
         try {
-            while (true) {
+            while (END_MARK !in output.toString(Charsets.UTF_8.name())) {
                 val count = read(buffer, 0, buffer.size)
                 if (count < 0) break
                 output.write(buffer, 0, count)
@@ -144,7 +165,7 @@ internal class WatchDebugConnection(
             // The library reports the end of a finished command this way.
             if (output.size() == 0) throw error
         }
-        return output.toString(Charsets.UTF_8.name())
+        return output.toString(Charsets.UTF_8.name()).substringBefore(END_MARK)
     }
 
     /** Devices on the network that offer [type] at the moment, by the name of their service, without this one. */
@@ -153,11 +174,15 @@ internal class WatchDebugConnection(
             val found = mutableMapOf<String, DebugEndpoint>()
             emit(emptyMap())
             serviceEvents(type).collect { (service, isPresent) ->
-                val endpoint = if (isPresent) resolving.withLock { resolve(service) }?.endpoint() else null
+                val endpoint = if (isPresent) resolving.withLock { resolveInTime(service) }?.endpoint() else null
                 if (endpoint == null) found -= service.serviceName else found[service.serviceName] = endpoint
                 emit(found.toMap())
             }
         }
+
+    /** The library itself waits minutes for a device that left the network. */
+    private fun DebugEndpoint.checkReachable() =
+        Socket().use { it.connect(InetSocketAddress(host, port), TimeUnit.SECONDS.toMillis(CONNECT_TIMEOUT_SECONDS).toInt()) }
 
     private fun NsdServiceInfo.endpoint(): DebugEndpoint? {
         val ownAddresses =
@@ -188,7 +213,7 @@ internal class WatchDebugConnection(
                         serviceType: String,
                         errorCode: Int,
                     ) {
-                        close()
+                        close(IOException("Discovery failed: $errorCode"))
                     }
 
                     override fun onDiscoveryStarted(serviceType: String) = Unit
@@ -201,8 +226,22 @@ internal class WatchDebugConnection(
                     ) = Unit
                 }
             nsd.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, listener)
-            awaitClose { nsd.stopServiceDiscovery(listener) }
-        }.buffer(Channel.UNLIMITED)
+            awaitClose {
+                try {
+                    nsd.stopServiceDiscovery(listener)
+                } catch (error: IllegalArgumentException) {
+                    // Android already dropped a listener whose discovery failed to start.
+                    Timber.tag(TAG).d(error)
+                }
+            }
+        }.buffer(Channel.UNLIMITED).retry { error ->
+            Timber.tag(TAG).w(error)
+            delay(RETRY_DELAY_MS)
+            error is IOException
+        }
+
+    /** Android sometimes never answers, which would block the devices found later. */
+    private suspend fun resolveInTime(service: NsdServiceInfo): NsdServiceInfo? = withTimeoutOrNull(RESOLVE_TIMEOUT_MS) { resolve(service) }
 
     @Suppress("DEPRECATION")
     private suspend fun resolve(service: NsdServiceInfo): NsdServiceInfo? =
@@ -234,6 +273,11 @@ internal class WatchDebugConnection(
         const val CONNECT_SERVICE = "_adb-tls-connect._tcp"
         private const val TAG = "WatchInstaller"
         private const val CONNECT_TIMEOUT_SECONDS = 10L
+        private const val ANSWER_TIMEOUT_MS = 15_000L
+        private const val INSTALL_TIMEOUT_MS = 600_000L
+        private const val RESOLVE_TIMEOUT_MS = 5_000L
+        private const val RETRY_DELAY_MS = 3_000L
+        private const val END_MARK = "metrolist-end"
         private const val BUFFER_BYTES = 64 * 1024
         private const val KEY_BITS = 2048
     }

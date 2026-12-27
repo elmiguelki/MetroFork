@@ -189,14 +189,22 @@ internal object WatchInstaller {
                 ?: return if (found.value.pairing.at(host) == null) WatchConnectionResult.NOT_FOUND else WatchConnectionResult.NOT_PAIRED
         val result = watch.connect(endpoint)
         if (result == WatchConnectionResult.CONNECTED) {
-            val name = watch.watchName()
+            val name: String
+            val installedVersion: String?
+            try {
+                name = watch.watchName()
+                installedVersion = watch.installedVersion(context.packageName)
+            } catch (error: IOException) {
+                Timber.tag(TAG).w(error, "The watch stopped answering")
+                return WatchConnectionResult.NOT_FOUND
+            }
             connected.value =
                 WatchDebugDevice(
                     id = host,
                     name = name,
                     serial = service.serial(),
                     isConnected = true,
-                    installedVersion = watch.installedVersion(context.packageName),
+                    installedVersion = installedVersion,
                 )
             remember(context, service, name)
         } else {

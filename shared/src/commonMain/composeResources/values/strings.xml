@@ -2077,9 +2077,10 @@
     <string name="watch_app_device_connect">Tap to connect</string>
     <string name="watch_app_device_shows_code">Shows its pairing code. Tap to type it.</string>
     <string name="watch_app_searching">Looking for watches…</string>
+    <string name="watch_app_none_found">No watch found yet. Check these steps:</string>
     <string name="watch_app_missing">Is your watch missing?</string>
     <!-- Translators: Steps on a Wear OS watch. "Developer options", "Wireless debugging" and "Pair new device" are names in the watch's settings; use the names Wear OS has in your language. -->
-    <string name="watch_app_steps">1. Connect the watch and this phone to the same Wi-Fi network.\n2. On the watch, open Settings > Developer options and turn on Wireless debugging. If you do not see Developer options, tap the software version seven times in the watch information.\n3. The first time, tap Pair new device on the watch.</string>
+    <string name="watch_app_steps">1. Connect the watch and this phone to the same Wi-Fi network. If the watch turns Wi-Fi off, keep its Wi-Fi settings open.\n2. On the watch, open Settings > Developer options and turn on Wireless debugging. If you do not see Developer options, tap the software version seven times in the watch information.\n3. The first time, tap Pair new device on the watch.</string>
     <string name="watch_app_allow_network">Allow finding devices</string>
     <string name="watch_app_allow_network_desc">Metrolist needs access to the local network to find your watch</string>
     <string name="watch_app_pair_title">Pair with the watch</string>

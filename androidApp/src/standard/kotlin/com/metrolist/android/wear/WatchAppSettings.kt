@@ -39,6 +39,7 @@ import com.metrolist.shared.ui.settings.LinkedWatch
 import com.metrolist.shared.ui.settings.WatchAppSettingsHost
 import com.metrolist.shared.ui.settings.WatchDebugDevice
 import com.metrolist.shared.ui.settings.WatchInstallState
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 
 /** Looks for watches while [isVisible]. */
@@ -54,6 +55,7 @@ internal fun rememberWatchAppSettingsHost(
     var hasLocalNetwork by remember { mutableStateOf(AndroidDeviceConnect.canUseLocalNetwork(context)) }
     var linkedWatch by remember { mutableStateOf<LinkedWatch?>(null) }
     var pairing by remember { mutableStateOf<WatchDebugDevice?>(null) }
+    var foundNothing by remember { mutableStateOf(false) }
 
     if (isVisible) {
         LaunchedEffect(nearby, state is WatchInstallState.Done) {
@@ -61,7 +63,14 @@ internal fun rememberWatchAppSettingsHost(
             linkedWatch = watch?.let { LinkedWatch(it.name, null) }
             watch?.askVersion()?.let { linkedWatch = LinkedWatch(watch.name, it) }
         }
-        if (hasLocalNetwork) LaunchedEffect(Unit) { WatchInstaller.search(context) }
+        if (hasLocalNetwork) {
+            LaunchedEffect(Unit) { WatchInstaller.search(context) }
+            LaunchedEffect(devices.isEmpty()) {
+                foundNothing = false
+                delay(SEARCH_HINT_DELAY_MS)
+                foundNothing = devices.isEmpty()
+            }
+        }
     }
 
     pairing?.let { device ->
@@ -79,6 +88,7 @@ internal fun rememberWatchAppSettingsHost(
         phoneVersion = AppUpdateManager.currentVersion,
         linkedWatch = linkedWatch,
         devices = devices,
+        foundNothing = foundNothing,
         onAllowLocalNetwork =
             if (hasLocalNetwork) {
                 null
@@ -183,3 +193,4 @@ private fun dismissal(
 ) = "$watchVersion/$phoneVersion"
 
 private const val PAIRING_CODE_LENGTH = 6
+private const val SEARCH_HINT_DELAY_MS = 8_000L
