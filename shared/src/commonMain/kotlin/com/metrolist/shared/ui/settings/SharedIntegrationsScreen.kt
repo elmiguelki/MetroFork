@@ -129,6 +129,7 @@ data class IntegrationPlaybackState(
     val isPlaying: Boolean = false,
     val playbackSpeed: Float = 1f,
     val isLoading: Boolean = false,
+    val playlistName: String? = null,
 )
 
 private var ScrobbleProvider.scrobbleEnabled: Boolean
@@ -938,6 +939,7 @@ internal fun buildDiscordActivity(
         basicBtn1Label = button1Default,
         basicBtn2Label = button2Default,
         unknownAlbum = unknownAlbum,
+        playlistName = playback.playlistName,
     )
 }
 

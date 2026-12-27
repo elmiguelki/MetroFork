@@ -4,7 +4,7 @@
 
 ## Fewer repeats
 
-`freshestShuffle` in [ShuffleOrder.kt](../shared/src/commonMain/kotlin/com/metrolist/shared/playback/ShuffleOrder.kt) draws 50 random orders and keeps the one with the lowest penalty. Each song adds `recency × (1 − position / size)`, so a song heard recently costs more the earlier it comes up. Recency is 1 for a song that just played and halves every three days. Songs without history add nothing, so an unplayed queue gets a plain random order.
+`freshestShuffle` in [ShuffleOrder.kt](../shared/src/commonMain/kotlin/com/metrolist/shared/playback/ShuffleOrder.kt) draws up to 50 orders and keeps the one with the lowest penalty. Every order comes from `spreadShuffled`, which keeps songs of the same artist or album apart. Queues of more than 400 songs get fewer orders, because the queue shuffles on the main thread. Each song adds `recency × (1 − position / size)`, so a song heard recently costs more the earlier it comes up. Recency is 1 for a song that just played and halves every three days. Songs without history add nothing, so an unplayed queue gets the first order.
 
 `SongMetadataState` publishes the last play of each song to `ListeningRecency`, because the queue shuffles synchronously. The **Fewer repeats** setting (`fewerShuffleRepeats`, on by default) turns this off.
 
