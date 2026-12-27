@@ -25,6 +25,8 @@ A `WearableListenerService` handles its events one at a time. On the phone, `Wea
 
 `ActivePlayer` decides what the watch shows as playing: its own player while that plays, otherwise what the phone reports in `/metrolist/now-playing`. That includes Spotify on another device. When both are paused, the last one that played or that was chosen stays.
 
+The phone asks for the version of the watch app with the request `/metrolist/app-version`. Watch apps that answer it have the capability `metrolist_watch_version`. The phone treats a watch without it, up to 14.2.1-4, as outdated.
+
 When its library changes, the phone writes the data item `/metrolist/library-changed`, which wakes the watch to sync. `/metrolist/now-playing` holds the song that plays on the phone, so `PhonePlayback` knows it without opening a channel.
 
 Account cookies never leave the phone. The watch uses YouTube anonymously, and everything that needs an account goes through an edit that the phone applies.
@@ -65,13 +67,17 @@ The phone app looks for updates in this fork's GitHub releases. It only finds a 
 
 1. Set `appVersion` in `gradle.properties` to the Metrolist version and the fork's own release number, such as `14.2.1-2`.
 2. Tag the commit `wear-<appVersion>`.
-3. Name the phone APK `metrolist-wear-<appVersion>-movil.apk`. Name the watch APK `metrolist-wear-<appVersion>-reloj.apk`.
+3. Name the phone APK `metrolist-fork-<appVersion>-phone.apk`. Name the watch APK `metrolist-fork-<appVersion>-wearOs.apk`.
 4. Publish it as a normal release. Drafts and prereleases are not offered.
 
-Sign every release with the same keystore. The watch app does not update itself.
+Sign every release with the same keystore. The watch app does not update itself. When the phone app opens and a watch in reach has an older version, `WatchUpdatePrompt` offers to update it, once for each pair of versions.
+
+The releases are in `elmiguelki/MetroFork`. Up to 14.2.1-4 the repository was called `Metrolist` and the files `metrolist-wear-<appVersion>-movil.apk` and `-reloj.apk`. Those versions do not find the files with the new names, so they need one update by hand.
 
 ## Installing from the phone
 
-Settings > Integrations > Watch app installs the newest `-reloj.apk` of the fork's releases. Android only lets another device install apps through debugging, so `WatchDebugConnection` finds the watch's wireless debugging with mDNS and pairs with the code that the watch shows. It accepts only devices whose `ro.build.characteristics` contains `watch`. The download has to match GitHub's digest, and in release builds the phone app's own signature.
+Settings > Integrations > Watch app installs the `-wearOs.apk` of the phone's own version, or the newest one if that version is not published. Android only lets another device install apps through debugging, so `WatchDebugConnection` finds wireless debugging with mDNS and pairs with the code that the watch shows.
+
+`WatchInstaller` searches only while the page is open. It connects by itself to watches that it was connected to before, which it keeps in `watch-debugging.json`, and to other devices only when the user taps them. It accepts only devices whose `ro.build.characteristics` contains `watch`. The download has to match GitHub's digest, and in release builds the phone app's own signature.
 
 The debugging key stays in `noBackupFilesDir`. [libadb-android](https://github.com/MuntashirAkon/libadb-android) speaks the protocol and needs its own Conscrypt, because Android does not offer apps the TLS key export that pairing uses. The FOSS flavor has neither.
