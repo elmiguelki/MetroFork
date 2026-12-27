@@ -53,6 +53,7 @@ fun IntegrationsScreen(
     val isLoading by playerConnection?.isPlaybackLoading?.collectAsState() ?: remember { mutableStateOf(false) }
     val playlistName by playerConnection?.discordPlaylistName?.collectAsState() ?: remember { mutableStateOf(null) }
     val discordLoginInProgress = DiscordLoginFlow.isActive
+    var currentPage by remember { mutableStateOf(initialPage) }
     // From API 36 other devices cannot reach the remote API until the local network permission is granted.
     val localNetworkPermission = AndroidDeviceConnect.requiredLocalNetworkPermission()
     var localNetworkResult by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
@@ -117,8 +118,9 @@ fun IntegrationsScreen(
                 },
                 deviceConnect = rememberDeviceConnectSettingsHost(),
                 spotifyConnect = rememberSpotifyConnectSettingsHost(),
-                watchApp = rememberWatchAppSettingsHost(requestLocalNetwork),
+                watchApp = rememberWatchAppSettingsHost(currentPage == SettingsPageId.WATCH_APP, requestLocalNetwork),
                 onOpenListenTogether = onNavigateToListenTogether,
+                onPageChanged = { currentPage = it },
                 onOpenUrl = { url -> val _ = runCatching { context.openDiscordUrl(url) } },
                 onRequestLocalNetworkAccess = requestLocalNetwork,
                 onCopyText = { label, text -> context.copyToClipboard(label, text, copiedMessage) },

@@ -13,11 +13,11 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.firstOrNull
-import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import timber.log.Timber
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -38,9 +38,12 @@ import kotlin.coroutines.resume
 
 /** Reaches a watch over its wireless debugging, the only way Android lets a phone install an app there. */
 internal class WatchDebugConnection(
-    private val context: Context,
+    context: Context,
 ) : AbsAdbConnectionManager() {
     private val nsd = context.getSystemService(NsdManager::class.java)
+
+    /** Older Android versions resolve one service at a time. */
+    private val resolving = Mutex()
     private val key: PrivateKey
     private val certificate: Certificate
 
@@ -65,41 +68,41 @@ internal class WatchDebugConnection(
 
     override fun getDeviceName(): String = "Metrolist"
 
-    /** False when no watch shows its pairing screen or the code is wrong. */
-    suspend fun pairWatch(code: String): Boolean {
-        val (host, port) = withTimeoutOrNull(SEARCH_TIMEOUT_MS) { addresses(PAIRING_SERVICE).firstOrNull() } ?: return false
-        return try {
-            runInterruptible { pair(host, port, code) }
+    /** False when the code is wrong or the device left its pairing screen. */
+    suspend fun pair(
+        endpoint: DebugEndpoint,
+        code: String,
+    ): Boolean =
+        try {
+            runInterruptible { pair(endpoint.host, endpoint.port, code) }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
             Timber.tag(TAG).w("Pairing failed: %s", error::class.simpleName)
             false
         }
-    }
 
-    suspend fun connectWatch(): WatchConnectionResult {
-        var needsPairing = false
-        val connected =
-            withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
-                addresses(CONNECT_SERVICE).firstOrNull { (host, port) ->
-                    try {
-                        runInterruptible { connect(host, port) } && isWatch()
-                    } catch (error: AdbPairingRequiredException) {
-                        needsPairing = true
-                        false
-                    } catch (error: IOException) {
-                        Timber.tag(TAG).w("Connection failed: %s", error::class.simpleName)
-                        false
-                    }
-                }
-            } != null
-        return when {
-            connected -> WatchConnectionResult.CONNECTED
-            needsPairing -> WatchConnectionResult.NOT_PAIRED
-            else -> WatchConnectionResult.NOT_FOUND
+    suspend fun connect(endpoint: DebugEndpoint): WatchConnectionResult =
+        try {
+            when {
+                !runInterruptible { connect(endpoint.host, endpoint.port) } -> WatchConnectionResult.NOT_FOUND
+                isWatch() -> WatchConnectionResult.CONNECTED
+                else -> WatchConnectionResult.NOT_A_WATCH
+            }
+        } catch (error: AdbPairingRequiredException) {
+            WatchConnectionResult.NOT_PAIRED
+        } catch (error: IOException) {
+            Timber.tag(TAG).w("Connection failed: %s", error::class.simpleName)
+            WatchConnectionResult.NOT_FOUND
         }
-    }
+
+    suspend fun watchName(): String =
+        shell("settings get global device_name").trim().takeUnless { it.isEmpty() || it == "null" }?.withoutPairingCode()
+            ?: shell("getprop ro.product.model").trim()
+
+    /** Null when the app is not on the watch. */
+    suspend fun installedVersion(packageName: String): String? =
+        shell("dumpsys package $packageName | grep -m1 versionName=").substringAfter("versionName=", "").trim().ifEmpty { null }
 
     suspend fun shell(command: String): String = runInterruptible { openStream("shell:$command").use { it.readAll() } }
 
@@ -144,29 +147,41 @@ internal class WatchDebugConnection(
         return output.toString(Charsets.UTF_8.name())
     }
 
-    /** Devices on the network that offer [type], without this one. */
-    private fun addresses(type: String): Flow<Pair<String, Int>> {
+    /** Devices on the network that offer [type] at the moment, by the name of their service, without this one. */
+    fun endpoints(type: String): Flow<Map<String, DebugEndpoint>> =
+        flow {
+            val found = mutableMapOf<String, DebugEndpoint>()
+            emit(emptyMap())
+            serviceEvents(type).collect { (service, isPresent) ->
+                val endpoint = if (isPresent) resolving.withLock { resolve(service) }?.endpoint() else null
+                if (endpoint == null) found -= service.serviceName else found[service.serviceName] = endpoint
+                emit(found.toMap())
+            }
+        }
+
+    private fun NsdServiceInfo.endpoint(): DebugEndpoint? {
         val ownAddresses =
             NetworkInterface
                 .getNetworkInterfaces()
                 .asSequence()
                 .flatMap { it.inetAddresses.asSequence() }
                 .toSet()
-        return services(type).mapNotNull { service ->
-            val resolved = resolve(service) ?: return@mapNotNull null
-            val hosts = resolved.addresses()
-            if (hosts.any { it in ownAddresses }) return@mapNotNull null
-            val host = hosts.firstOrNull { it is Inet4Address } ?: hosts.firstOrNull() ?: return@mapNotNull null
-            host.hostAddress?.let { it to resolved.port }
-        }
+        val hosts = addresses()
+        if (hosts.any { it in ownAddresses }) return null
+        val host = hosts.firstOrNull { it is Inet4Address } ?: hosts.firstOrNull() ?: return null
+        return host.hostAddress?.let { DebugEndpoint(it, port) }
     }
 
-    private fun services(type: String): Flow<NsdServiceInfo> =
+    private fun serviceEvents(type: String): Flow<Pair<NsdServiceInfo, Boolean>> =
         callbackFlow {
             val listener =
                 object : NsdManager.DiscoveryListener {
                     override fun onServiceFound(service: NsdServiceInfo) {
-                        trySend(service)
+                        trySend(service to true)
+                    }
+
+                    override fun onServiceLost(service: NsdServiceInfo) {
+                        trySend(service to false)
                     }
 
                     override fun onStartDiscoveryFailed(
@@ -175,8 +190,6 @@ internal class WatchDebugConnection(
                     ) {
                         close()
                     }
-
-                    override fun onServiceLost(service: NsdServiceInfo) = Unit
 
                     override fun onDiscoveryStarted(serviceType: String) = Unit
 
@@ -215,18 +228,23 @@ internal class WatchDebugConnection(
     private fun NsdServiceInfo.addresses() =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) hostAddresses else listOfNotNull(host)
 
-    private companion object {
-        const val TAG = "WatchInstaller"
+    companion object {
+        /** Offered while the device shows its pairing code. */
         const val PAIRING_SERVICE = "_adb-tls-pairing._tcp"
         const val CONNECT_SERVICE = "_adb-tls-connect._tcp"
-        const val SEARCH_TIMEOUT_MS = 20_000L
-        const val CONNECT_TIMEOUT_SECONDS = 10L
-        const val BUFFER_BYTES = 64 * 1024
-        const val KEY_BITS = 2048
+        private const val TAG = "WatchInstaller"
+        private const val CONNECT_TIMEOUT_SECONDS = 10L
+        private const val BUFFER_BYTES = 64 * 1024
+        private const val KEY_BITS = 2048
     }
 }
 
-internal enum class WatchConnectionResult { CONNECTED, NOT_PAIRED, NOT_FOUND }
+internal data class DebugEndpoint(
+    val host: String,
+    val port: Int,
+)
+
+internal enum class WatchConnectionResult { CONNECTED, NOT_PAIRED, NOT_FOUND, NOT_A_WATCH }
 
 /** Android has no public API that creates a certificate for a key kept outside its key store. */
 private fun selfSignedCertificate(

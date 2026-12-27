@@ -5,6 +5,12 @@ import com.metrolist.shared.ui.settings.WatchAppSettingsHost
 
 /** The FOSS flavor has no watch app. */
 @Composable
+@Suppress("UNUSED_PARAMETER")
 internal fun rememberWatchAppSettingsHost(
-    @Suppress("UNUSED_PARAMETER") requestLocalNetwork: ((onResult: (Boolean) -> Unit) -> Unit)?,
+    isVisible: Boolean,
+    requestLocalNetwork: ((onResult: (Boolean) -> Unit) -> Unit)?,
 ): WatchAppSettingsHost? = null
+
+@Composable
+@Suppress("UNUSED_PARAMETER")
+internal fun WatchUpdatePrompt(onUpdate: () -> Unit) = Unit

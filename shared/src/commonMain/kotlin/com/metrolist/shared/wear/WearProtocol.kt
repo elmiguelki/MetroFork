@@ -19,6 +19,9 @@ object WearProtocol {
     const val VERSION = 1
     const val PHONE_CAPABILITY = "metrolist_phone"
     const val WATCH_CAPABILITY = "metrolist_watch"
+
+    /** Watch apps that answer [APP_VERSION_PATH]. Older ones only have [WATCH_CAPABILITY]. */
+    const val WATCH_VERSION_CAPABILITY = "metrolist_watch_version"
     const val CHANNEL_PREFIX = "/metrolist/v1/"
     const val LIBRARY_CHANGED_PATH = "/metrolist/library-changed"
     const val REVISION_KEY = "revision"
@@ -28,6 +31,9 @@ object WearProtocol {
 
     /** A message from the phone with the [WearRemoteCommand.PlayQueue] that the watch should play. */
     const val PLAY_PATH = "/metrolist/play"
+
+    /** A request from the phone. The watch answers with the name of its version. */
+    const val APP_VERSION_PATH = "/metrolist/app-version"
 
     /** The host of the link that opens the player on the watch. Its scheme is the app's package name. */
     const val PLAYER_LINK_HOST = "player"

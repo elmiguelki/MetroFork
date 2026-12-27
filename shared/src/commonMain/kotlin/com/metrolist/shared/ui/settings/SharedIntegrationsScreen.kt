@@ -109,6 +109,7 @@ data class SharedIntegrationsHost(
     val watchApp: WatchAppSettingsHost? = null,
     val listenTogetherManager: ListenTogetherManager? = null,
     val onOpenListenTogether: (() -> Unit)? = null,
+    val onPageChanged: (SettingsPageId?) -> Unit = {},
     val onOpenUrl: (String) -> Unit = {},
     val onCopyText: (String, String) -> Unit = { _, _ -> },
     /** Copies a secret. Hosts that can mark clipboard content as sensitive do so; others copy it as normal text. */
@@ -228,6 +229,7 @@ fun SharedIntegrationsScreen(
             initialPage = host.initialPage?.takeUnless { it == SettingsPageId.LISTEN_TOGETHER },
             singlePane = true,
             externalPages = setOf(SettingsPageId.LISTEN_TOGETHER),
+            onPageChanged = host.onPageChanged,
             onOpenPage = { page ->
                 when (page) {
                     SettingsPageId.LISTEN_TOGETHER -> host.onOpenListenTogether?.invoke() ?: run { showListenTogether = true }

@@ -20,14 +20,14 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 
 /** Tells a paired watch what changed; Play services delivers it once the watch is in reach. */
 internal object WearSync {
     private const val CHANGE_DELAY_MS = 2_000L
 
-    /** Wear OS adds the last digits of the address, as in "Galaxy Watch8 (AB12)". */
-    private val PAIRING_CODE = Regex(""" \([0-9A-Z]{4}\)$""")
+    private const val VERSION_TIMEOUT_MS = 10_000L
 
     @OptIn(FlowPreview::class)
     fun start(
@@ -73,8 +73,10 @@ internal object WearSync {
             WatchPlayer.nearby.value =
                 node?.let {
                     NearbyWatch(
-                        it.displayName.replace(PAIRING_CODE, ""),
-                    ) { queue, opensApp -> play(context, it.id, queue, opensApp) }
+                        name = it.displayName.withoutPairingCode(),
+                        play = { queue, opensApp -> play(context, it.id, queue, opensApp) },
+                        askVersion = { askVersion(context, it.id) },
+                    )
                 }
         }
         scope.launch(Dispatchers.IO) {
@@ -84,6 +86,27 @@ internal object WearSync {
             } catch (error: ApiException) {
                 Timber.tag("WearSync").d(error, "Wear Data Layer unavailable")
             }
+        }
+    }
+
+    private suspend fun askVersion(
+        context: Context,
+        nodeId: String,
+    ): String? {
+        val client = Wearable.getMessageClient(context)
+        return try {
+            withTimeoutOrNull(VERSION_TIMEOUT_MS) {
+                val answering =
+                    Wearable
+                        .getCapabilityClient(context)
+                        .getCapability(WearProtocol.WATCH_VERSION_CAPABILITY, CapabilityClient.FILTER_ALL)
+                        .await()
+                if (answering.nodes.none { it.id == nodeId }) return@withTimeoutOrNull ""
+                client.sendRequest(nodeId, WearProtocol.APP_VERSION_PATH, byteArrayOf()).await().decodeToString()
+            }
+        } catch (error: ApiException) {
+            Timber.tag("WearSync").d(error, "The watch did not tell its version")
+            null
         }
     }
 
@@ -150,3 +173,8 @@ internal object WearSync {
         }
     }
 }
+
+/** Wear OS adds the last digits of the address, as in "Galaxy Watch8 (AB12)". */
+private val PAIRING_CODE = Regex(""" \([0-9A-Z]{4}\)$""")
+
+internal fun String.withoutPairingCode(): String = replace(PAIRING_CODE, "")

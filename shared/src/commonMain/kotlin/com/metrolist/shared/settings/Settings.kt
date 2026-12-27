@@ -957,6 +957,9 @@ class Settings(
     var listenTogetherSyncHostVolume by preference(true)
     var listenTogetherBlockedUsers by preference("")
 
+    /** The versions of watch and phone that the user chose not to match. */
+    var dismissedWatchUpdate by preference("")
+
     var spotifyConnectEnabled by preference(false)
     var spotifyConnectDeviceId by preference("")
 
@@ -1715,6 +1718,7 @@ class Settings(
                     CollectionCoversKey,
                     IosCustomFontNameKey,
                     IosCustomFontRevisionKey,
+                    "dismissedWatchUpdate",
                     "spotifyConnectEnabled",
                     "spotifyConnectDeviceId",
                     "spotifyConnectSignIns",

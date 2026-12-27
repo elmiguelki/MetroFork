@@ -28,6 +28,8 @@ internal class NearbyWatch(
     val name: String,
     /** Reports whether the watch received the queue. */
     val play: suspend (queue: WearRemoteCommand.PlayQueue, opensApp: Boolean) -> Boolean,
+    /** The version of its app. Empty when that is older than the question, and null when the watch does not answer. */
+    val askVersion: suspend () -> String?,
 )
 
 /** What the watch plays by itself, for as long as it keeps its channel open. */

@@ -245,6 +245,7 @@ import com.metrolist.android.utils.isAndroidTv
 import com.metrolist.android.utils.startActivitySafely
 import com.metrolist.android.viewmodels.LibraryViewModel
 import com.metrolist.android.viewmodels.PlaybackViewModel
+import com.metrolist.android.wear.WatchUpdatePrompt
 import com.metrolist.android.widget.PlaylistWidgetReceiver
 import com.metrolist.innertubex.utils.YouTubeUrlParser
 import com.metrolist.shared.auth.AuthManager
@@ -692,6 +693,7 @@ fun MetrolistApp(
         }
 
         SupportPrompt()
+        WatchUpdatePrompt(onUpdate = { navigator.navigate(Screen.WatchApp) })
 
         PopupContent(updatePrompt) { release ->
             AlertDialog(
@@ -2858,6 +2860,14 @@ fun getEntryProvider(
                 onNavigateBack = { navigator.goBack() },
                 onNavigateToListenTogether = { navigator.navigate(Screen.ListenTogetherSettings) },
                 initialPage = SettingsPageId.DISCORD,
+            )
+        }
+
+        entry<Screen.WatchApp>(metadata = navTabMetadata) {
+            SettingsIntegrationsScreen(
+                onNavigateBack = { navigator.goBack() },
+                onNavigateToListenTogether = { navigator.navigate(Screen.ListenTogetherSettings) },
+                initialPage = SettingsPageId.WATCH_APP,
             )
         }
 

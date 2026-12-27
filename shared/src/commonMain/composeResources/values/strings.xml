@@ -784,6 +784,8 @@
     <string name="credits_desktop_lead">Lead Desktop developer</string>
     <!-- Translators: Label for credits creator in the About screen. -->
     <string name="credits_creator">Creator of Metrolist</string>
+    <!-- Translators: Role of the developer of this version of Metrolist in the About screen. -->
+    <string name="credits_main_developer">Main developer of MetroFork</string>
     <!-- Translators: Heading for Rich Presence in the Discord integration. -->
     <string name="discord_rpc_title" translatable="false">Discord Rich Presence</string>
     <!-- Translators: Label for credits android developer in the About screen. -->
@@ -829,6 +831,7 @@
     <string name="credits_collaborators_section">Collaborators</string>
     <string name="credits_leads_section">Leads</string>
     <string name="credits_creator_section">Creator</string>
+    <string name="credits_main_developer_section">Main developer</string>
     <!-- Translators: Label for community and info in the About screen. -->
     <!-- Translators: Label for buy mo a coffee; retained for translation compatibility but not currently referenced by app code. -->
 
@@ -2048,24 +2051,56 @@
     <string name="watch_play_failed">Could not play this on the watch</string>
     <!-- Translators: Settings page that installs the Wear OS version of Metrolist on the user's watch. -->
     <string name="watch_app_title">Watch app</string>
-    <string name="watch_app_overview">Install Metrolist on a Wear OS watch</string>
-    <string name="watch_app_install">Install or update on the watch</string>
-    <string name="watch_app_install_desc">Downloads the latest version from GitHub</string>
+    <string name="watch_app_overview">Install or update Metrolist on a Wear OS watch</string>
+    <!-- Translators: Heading above the name of the user's watch. -->
+    <string name="watch_app_linked">Your watch</string>
+    <string name="watch_app_linked_unknown">Checking the version…</string>
+    <!-- Translators: %1$s is a version number. -->
+    <string name="watch_app_linked_same">Version %1$s, the same as on this phone</string>
+    <!-- Translators: %1$s and %2$s are version numbers. -->
+    <string name="watch_app_linked_other">Version %1$s. This phone has %2$s.</string>
+    <!-- Translators: %1$s is a version number. -->
+    <string name="watch_app_linked_old">An older version. This phone has %1$s.</string>
+    <!-- Translators: Heading. "Wireless debugging" is a name in the watch's settings; use the name Wear OS has in your language. -->
+    <string name="watch_app_connected">Connected by wireless debugging</string>
+    <!-- Translators: %1$s is a version number. -->
+    <string name="watch_app_installed_version">Metrolist %1$s is installed</string>
+    <string name="watch_app_not_installed">Metrolist is not installed</string>
+    <string name="watch_app_install">Install on the watch</string>
+    <string name="watch_app_update">Update on the watch</string>
+    <string name="watch_app_reinstall">Install again on the watch</string>
+    <string name="watch_app_install_desc">Downloads the watch app from GitHub</string>
+    <!-- Translators: Heading above a list of watches found in the Wi-Fi network. -->
+    <string name="watch_app_available">Available devices</string>
+    <!-- Translators: %1$s is a serial number. -->
+    <string name="watch_app_device">Device %1$s</string>
+    <string name="watch_app_device_connect">Tap to connect</string>
+    <string name="watch_app_device_shows_code">Shows its pairing code. Tap to type it.</string>
+    <string name="watch_app_searching">Looking for watches…</string>
+    <string name="watch_app_missing">Is your watch missing?</string>
     <!-- Translators: Steps on a Wear OS watch. "Developer options", "Wireless debugging" and "Pair new device" are names in the watch's settings; use the names Wear OS has in your language. -->
-    <string name="watch_app_steps">1. Connect the watch and this phone to the same Wi-Fi network.\n2. On the watch, open Settings > Developer options and turn on Wireless debugging. If you do not see Developer options, tap the software version seven times in the watch information.\n3. The first time, tap Pair new device on the watch and type its code here.</string>
+    <string name="watch_app_steps">1. Connect the watch and this phone to the same Wi-Fi network.\n2. On the watch, open Settings > Developer options and turn on Wireless debugging. If you do not see Developer options, tap the software version seven times in the watch information.\n3. The first time, tap Pair new device on the watch.</string>
+    <string name="watch_app_allow_network">Allow finding devices</string>
+    <string name="watch_app_allow_network_desc">Metrolist needs access to the local network to find your watch</string>
+    <string name="watch_app_pair_title">Pair with the watch</string>
+    <!-- Translators: "Wireless debugging" and "Pair new device" are names in the watch's settings; use the names Wear OS has in your language. -->
+    <string name="watch_app_pair_steps">On the watch, open Wireless debugging and tap Pair new device. Type the code it shows and keep that screen open.</string>
     <string name="watch_app_code">Pairing code</string>
-    <string name="watch_app_code_desc">Leave it empty if this phone is already paired</string>
-    <string name="watch_app_start">Install</string>
+    <string name="watch_update_title">Update the watch app?</string>
+    <!-- Translators: %1$s is the name of the watch. %2$s and %3$s are version numbers. -->
+    <string name="watch_update_text">%1$s has Metrolist %2$s and this phone has %3$s. Some features need the same version on both.</string>
+    <!-- Translators: %1$s is the name of the watch. %2$s is a version number. -->
+    <string name="watch_update_text_old">%1$s has an older version of Metrolist than this phone, which has %2$s. Some features need the same version on both.</string>
     <string name="watch_app_pairing">Pairing with the watch…</string>
-    <string name="watch_app_connecting">Looking for the watch…</string>
+    <string name="watch_app_connecting">Connecting to the watch…</string>
     <!-- Translators: %1$d is a percentage from 0 to 100. -->
     <string name="watch_app_downloading">Downloading: %1$d%%</string>
     <!-- Translators: %1$d is a percentage from 0 to 100. -->
     <string name="watch_app_installing">Sending to the watch: %1$d%%</string>
     <!-- Translators: %1$s is a version number. -->
     <string name="watch_app_done">Version %1$s is on the watch. You can turn off Wireless debugging now.</string>
-    <string name="watch_app_error_not_found">No watch found. Check that Wireless debugging is on and both devices use the same Wi-Fi network.</string>
-    <string name="watch_app_error_not_paired">The watch is not paired. Tap Pair new device on the watch and type its code.</string>
+    <string name="watch_app_error_not_found">Could not connect. Check that Wireless debugging is on and both devices use the same Wi-Fi network.</string>
+    <string name="watch_app_error_not_a_watch">This device is not a Wear OS watch</string>
     <string name="watch_app_error_pairing">Could not pair. Keep the pairing screen open on the watch and check the code.</string>
     <string name="watch_app_error_download">Could not download the watch app from GitHub</string>
     <string name="watch_app_error_signature">The watch has a Metrolist version signed with another key. Uninstall it on the watch and try again.</string>
