@@ -181,7 +181,7 @@ class DjPlanner(
         val picked =
             (if (lead == null) order else listOf(0) + order)
                 .take(SONGS_PER_BLOCK)
-                .map { songs[it].copy(queueSourceTitle = block.info.toQueueSource(), queuePlaylistId = null) }
+                .map { songs[it].copy(queueSourceTitle = block.info.toQueueSource(), queuePlaylist = null) }
         picked.forEach(::markOffered)
         return picked
     }

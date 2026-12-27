@@ -126,7 +126,7 @@ class SmartShuffleRecommender(
             .distinctBy(SongItem::id)
             .take(count)
             .onEach { suggested += it.id }
-            .map { it.copy(queueSourceTitle = QUEUE_SOURCE_SMART_SHUFFLE, queuePlaylistId = null) }
+            .map { it.copy(queueSourceTitle = QUEUE_SOURCE_SMART_SHUFFLE, queuePlaylist = null) }
     }
 
     private fun SongItem.score(): Double =

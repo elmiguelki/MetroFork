@@ -1093,7 +1093,7 @@ internal class AndroidQueueCoordinator(
         }
 
     private fun canSuggestInShuffle(): Boolean =
-        Settings.shared.smartShuffleAvailable && !isExplicitRadioQueue && !isDjSession &&
+        Settings.shared.smartShuffleAvailable && !explicitRadioQueueState.value && !isDjSession &&
             !AndroidDeviceConnect.manager.remote.isFollowing &&
             !AndroidListenTogetherManager.isGuestPlaybackLocked && player.songQueue.value.isLongEnoughForSmartShuffle()
 
