@@ -5,6 +5,7 @@ import android.media.AudioManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,6 +53,12 @@ import androidx.wear.compose.material3.IconButtonDefaults
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.onehandedgesture.OneHandedGestureAction
+import androidx.wear.compose.material3.onehandedgesture.OneHandedGestureClickIndicator
+import androidx.wear.compose.material3.onehandedgesture.OneHandedGestureClickIndicatorState
+import androidx.wear.compose.material3.onehandedgesture.OneHandedGesturePriority
+import androidx.wear.compose.material3.onehandedgesture.oneHandedGesture
+import androidx.wear.compose.material3.onehandedgesture.rememberOneHandedGestureConfiguration
 import coil3.compose.AsyncImage
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.action_like
@@ -88,6 +96,7 @@ import com.metrolist.wear.playback.PlaybackClient
 import com.metrolist.wear.sync.PhoneRemote
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import kotlin.math.abs
@@ -390,18 +399,42 @@ private fun PlayButton(
             }
         }
     }
+    val label = stringResource(if (isPlaying) Res.string.pause else Res.string.play)
+    val scope = rememberCoroutineScope()
+    val interactions = remember { MutableInteractionSource() }
+    val gesture =
+        rememberOneHandedGestureConfiguration(
+            action = OneHandedGestureAction.Primary,
+            priority = OneHandedGesturePriority.Clickable,
+        )
+    val gestureHint = remember { OneHandedGestureClickIndicatorState() }
     Box(Modifier.size(72.dp), contentAlignment = Alignment.Center) {
         if (isBuffering) {
             CircularProgressIndicator(Modifier.fillMaxSize(), strokeWidth = 4.dp)
         } else {
             CircularProgressIndicator(progress = { shown }, modifier = Modifier.fillMaxSize(), strokeWidth = 4.dp)
         }
-        FilledIconButton(onClick, Modifier.size(58.dp)) {
-            Icon(
-                if (isPlaying) MetrolistIcons.Rounded.Pause else MetrolistIcons.Rounded.PlayArrow,
-                stringResource(if (isPlaying) Res.string.pause else Res.string.play),
-                Modifier.size(32.dp),
-            )
+        FilledIconButton(
+            onClick,
+            Modifier
+                .size(58.dp)
+                // A double pinch on watches that pass their gestures on to apps.
+                .oneHandedGesture(
+                    gestureConfiguration = gesture,
+                    onGestureLabel = label,
+                    interactionSource = interactions,
+                    onGestureAvailable = { scope.launch { gestureHint.showIndicator() } },
+                    onGesture = { onClick() },
+                ),
+            interactionSource = interactions,
+        ) {
+            OneHandedGestureClickIndicator(gesture, gestureHint) {
+                Icon(
+                    if (isPlaying) MetrolistIcons.Rounded.Pause else MetrolistIcons.Rounded.PlayArrow,
+                    label,
+                    Modifier.size(32.dp),
+                )
+            }
         }
     }
 }

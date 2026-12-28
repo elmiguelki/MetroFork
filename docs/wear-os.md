@@ -13,7 +13,7 @@ The messages are defined in `com.metrolist.shared.wear.WearProtocol`. Every oper
 | `/metrolist/v1/sync` | The watch sends its known revision and queued edits. The phone applies the edits and answers with their outcomes, plus the library if it changed. |
 | `/metrolist/v1/song` | The phone sends the audio of one song, from its own storage when it has it. |
 | `/metrolist/v1/remote` | The watch shows and controls the phone's player for as long as the channel is open. `ShowQueue` adds the current song and the next 99 to the states, and the phone sends them again only when they change. `deviceName` names another device that plays instead of the phone, and the volume is then that device's. |
-| `/metrolist/v1/player` | The phone shows and controls what the watch plays by itself. The watch keeps the channel open while it plays and for ten minutes after a pause, and sends a state only when something changes, because the phone counts the position on. `MoveToPhone` makes the watch hand its queue over. |
+| `/metrolist/v1/player` | The phone shows and controls what the watch plays by itself. The watch keeps the channel open while it plays and for up to ten minutes after a pause, as long as its player exists, and sends a state only when something changes, because the phone counts the position on. `MoveToPhone` makes the watch hand its queue over. |
 
 Before it opens the remote channel, the watch sends the message `/metrolist/remote-open`. `WearRemoteHoldService` answers it by keeping the phone app awake until the channel closes. With Spotify Connect on, the phone sends its first state once it knows what Spotify plays, so the first commands do not reach its own player instead.
 
@@ -56,6 +56,12 @@ Kept playlists live in `files/downloads`; `OfflineStore` deletes files that no k
 ## DJ
 
 The watch's DJ screen controls the [DJ](dj.md) on the phone over the remote channel. Requests are typed or spoken with the watch's own text input. The phone finds the songs outside the channel, so it finishes even if the watch turns its screen off, and reports progress and failures in `WearRemoteState.dj`. While a session plays, the remote control shows the DJ's buttons in place of shuffle and repeat.
+
+## System media controls
+
+Wear OS shows the watch's own media session and also mirrors the active sessions of the phone. To keep one player there, `PlaybackService` stops its paused player while the phone plays. Otherwise it does so a minute after the pause, once the app is closed. Also, the phone's session for what the watch plays is never active.
+
+The play button of both players takes the primary one-handed gesture of Wear OS 7, a double pinch. It does nothing on watches that do not pass their gestures on to apps.
 
 ## Smart shuffle
 

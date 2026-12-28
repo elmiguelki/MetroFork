@@ -154,9 +154,9 @@ internal object OtherDevices {
                 playback.map { it?.isPlaying == true },
                 listensInBackground(),
                 isForeground,
-            ) { isPlaying, listens, foreground -> foreground && (isPlaying || listens) }
+            ) { isPlaying, listens, foreground -> if (foreground) isPlaying to listens else false to false }
                 .distinctUntilChanged()
-                .collect { if (it) OtherDeviceService.start(context.applicationContext) }
+                .collect { (isPlaying, listens) -> if (isPlaying || listens) OtherDeviceService.start(context.applicationContext) }
         }
         scope.launch { listensInBackground().collect { OtherDeviceStartReceiver.setEnabled(context.applicationContext, it) } }
     }

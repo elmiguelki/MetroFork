@@ -71,6 +71,9 @@ class PlaybackClient(
     private val mutableState = MutableStateFlow(PlaybackState())
     val state: StateFlow<PlaybackState> = mutableState
     private var controller: MediaController? = null
+
+    var isAppOpen = false
+        private set
     private var connecting: Job? = null
     private var disconnecting: Job? = null
     private var radio: Job? = null
@@ -84,7 +87,13 @@ class PlaybackClient(
     val positionMs: Long get() = controller?.currentPosition ?: 0L
     val durationMs: Long get() = controller?.duration?.takeIf { it > 0L } ?: (state.value.song?.durationSeconds ?: 0L) * 1_000L
 
-    fun connect() {
+    /** Called when the app opens. */
+    fun open() {
+        isAppOpen = true
+        connect()
+    }
+
+    private fun connect() {
         disconnecting?.cancel()
         if (controller != null || connecting?.isActive == true) return
         connecting =
@@ -116,15 +125,20 @@ class PlaybackClient(
      * Lets the service stop once the app is closed and nothing plays. It waits because the system's panel for choosing
      * headphones also closes the app, and the player has to be there to start once they are chosen.
      */
-    fun disconnect() {
+    fun close() {
+        isAppOpen = false
         disconnecting?.cancel()
         disconnecting =
             scope.launch(Dispatchers.Main) {
                 delay(DISCONNECT_DELAY_MS)
-                connecting?.cancel()
-                controller?.release()
-                controller = null
+                release()
             }
+    }
+
+    private fun release() {
+        connecting?.cancel()
+        controller?.release()
+        controller = null
     }
 
     fun play(
@@ -272,6 +286,12 @@ class PlaybackClient(
             override fun onEvents(
                 player: Player,
                 events: Player.Events,
-            ) = update()
+            ) {
+                update()
+                // The service gave the paused player up. Its session only ends without a controller.
+                if (!isAppOpen && events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED) && player.playbackState == Player.STATE_IDLE) {
+                    scope.launch(Dispatchers.Main) { release() }
+                }
+            }
         }
 }

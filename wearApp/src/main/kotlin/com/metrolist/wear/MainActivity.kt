@@ -56,13 +56,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        playback.connect()
+        playback.open()
         sync.request()
         DownloadWorker.enqueue(this)
     }
 
     override fun onStop() {
-        playback.disconnect()
+        playback.close()
         super.onStop()
     }
 

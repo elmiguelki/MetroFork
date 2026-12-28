@@ -18,6 +18,7 @@ import android.media.session.PlaybackState
 import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
+import android.provider.Settings
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
@@ -31,6 +32,7 @@ import com.metrolist.android.App
 import com.metrolist.android.MainActivity
 import com.metrolist.android.R
 import com.metrolist.android.spotifyconnect.AndroidSpotifyConnect
+import com.metrolist.shared.cast.CastProtocol
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.connected_devices
 import com.metrolist.shared.generated.resources.next
@@ -38,6 +40,7 @@ import com.metrolist.shared.generated.resources.pause
 import com.metrolist.shared.generated.resources.play
 import com.metrolist.shared.generated.resources.previous
 import com.metrolist.shared.generated.resources.spotify_connect_background
+import com.metrolist.shared.generated.resources.spotify_connect_background_hide
 import com.metrolist.shared.generated.resources.spotify_connect_background_waiting
 import com.metrolist.shared.settings.displayNames
 import kotlinx.coroutines.MainScope
@@ -90,6 +93,7 @@ class OtherDeviceService : Service() {
                     Res.string.play,
                     Res.string.previous,
                     Res.string.spotify_connect_background,
+                    Res.string.spotify_connect_background_hide,
                     Res.string.spotify_connect_background_waiting,
                 ).associateWith { getString(it) }
             }
@@ -176,6 +180,7 @@ class OtherDeviceService : Service() {
     }
 
     override fun onDestroy() {
+        isWaiting = false
         unregisterReceiver(screenReceiver)
         scope.cancel()
         session.release()
@@ -244,15 +249,29 @@ class OtherDeviceService : Service() {
     private fun openApp(): PendingIntent =
         PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
 
+    /** Android insists on this notification, but lets the user turn its channel off without stopping the service. */
+    private fun hideWaiting(): PendingIntent {
+        if (Build.VERSION.SDK_INT < 26) return openApp()
+        val intent =
+            Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                .putExtra(Settings.EXTRA_CHANNEL_ID, LISTENING_CHANNEL_ID)
+        return PendingIntent.getActivity(this, 1, intent, PendingIntent.FLAG_IMMUTABLE)
+    }
+
     private fun showListening() {
+        // Showing it again would bring it back after the user swiped it away.
+        if (isWaiting) return
+        isWaiting = true
         session.isActive = false
         notification =
             notificationBuilder(LISTENING_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(label(Res.string.spotify_connect_background_waiting))
-                .setContentIntent(openApp())
+                .setContentText(label(Res.string.spotify_connect_background_hide))
+                .setContentIntent(hideWaiting())
                 .setShowWhen(false)
-                .setOngoing(true)
+                .setLocalOnly(true)
                 .build()
         startForeground()
     }
@@ -270,13 +289,17 @@ class OtherDeviceService : Service() {
         } catch (error: IllegalStateException) {
             // Android can refuse when it restarts the service itself. The next return to the app starts it again.
             Timber.tag("OtherDevices").w(error, "Service not kept in the foreground")
+            isWaiting = false
             stopSelf()
         }
     }
 
     private fun show(playback: OtherDevicePlayback) {
+        isWaiting = false
         showVolume(playback)
-        session.isActive = true
+        // Wear OS mirrors the phone's active sessions, and the watch already has controls for what it plays itself.
+        val isWatch = playback.device.protocol == CastProtocol.METROLIST
+        session.isActive = !isWatch
         val cover = artwork?.takeIf { it.first == playback.song.thumbnail }?.second
         val isPlaying = playback.isPlaying
         val title = playback.song.title
@@ -312,6 +335,7 @@ class OtherDeviceService : Service() {
                 .setLargeIcon(cover)
                 .setContentIntent(openApp())
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setLocalOnly(isWatch)
                 .setCategory(Notification.CATEGORY_TRANSPORT)
                 .addAction(action(R.drawable.ic_notification_skip_previous, Res.string.previous, ACTION_PREVIOUS))
                 .addAction(
@@ -351,12 +375,18 @@ class OtherDeviceService : Service() {
         private const val ACTION_NEXT = "com.metrolist.android.otherdevice.NEXT"
         private const val ACTION_PREVIOUS = "com.metrolist.android.otherdevice.PREVIOUS"
 
-        fun start(context: Context) =
+        /** Whether the service runs and shows the notification for the time when nothing plays. */
+        @Volatile
+        private var isWaiting = false
+
+        fun start(context: Context) {
+            if (isWaiting) return
             try {
                 ContextCompat.startForegroundService(context, Intent(context, OtherDeviceService::class.java))
             } catch (error: IllegalStateException) {
                 // Android refuses when the app left the foreground in the meantime. The next return to it tries again.
                 Timber.tag("OtherDevices").d(error, "Media notification not started")
             }
+        }
     }
 }

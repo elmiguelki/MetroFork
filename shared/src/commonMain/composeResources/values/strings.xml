@@ -2050,6 +2050,8 @@
     <string name="spotify_connect_background_desc">Shows media controls for what Spotify plays on your other devices, also while Metrolist is closed. Keeps a silent notification and uses some extra battery.</string>
     <!-- Translators: Silent notification while Metrolist stays connected to Spotify and nothing plays. -->
     <string name="spotify_connect_background_waiting">Waiting for music on Spotify</string>
+    <!-- Translators: Second line of the same notification. A tap opens the Android setting that turns it off. -->
+    <string name="spotify_connect_background_hide">Tap to turn off this notification</string>
     <!-- Translators: Shown when Spotify rejects a control, for example because the account's plan does not allow it. -->
     <string name="spotify_connect_command_failed">Spotify did not accept this action</string>
     <!-- Translators: Shown on the phone when it could not move the music to the watch. -->
