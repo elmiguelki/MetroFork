@@ -8,6 +8,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.media3.common.Player
 import com.metrolist.android.playback.OtherDevicePlayback
 import com.metrolist.android.playback.OtherDevicePlayer
+import com.metrolist.android.playback.OtherDevices
 import com.metrolist.android.playback.PlayerConnection
 import com.metrolist.android.playback.VoiceSearchFocus
 import com.metrolist.android.playback.VoiceSearchRequest
@@ -34,6 +35,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -46,6 +49,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -68,6 +72,16 @@ internal object AndroidSpotifyConnect : OtherDevicePlayer {
     private const val MIN_RESUME_POSITION_MS = 3_000L
     private const val SEARCH_TIMEOUT_MS = 20_000L
 
+    /** How long the watch waits to learn whether Spotify plays before it shows this phone's own player. */
+    private const val READY_TIMEOUT_MS = 8_000L
+    private const val PRESENT_TIMEOUT_MS = 1_000L
+
+    /** An action that waited longer would surprise the user. */
+    private const val MAX_REQUEST_AGE_MS = 8_000L
+
+    /** The watch drops out of reach for moments. */
+    private const val WATCH_GONE_MS = 60_000L
+
     /** The phone's name in the device list of Spotify. */
     val deviceName: String by lazy { "Metrolist (${deviceName(appContext)})" }
 
@@ -83,6 +97,17 @@ internal object AndroidSpotifyConnect : OtherDevicePlayer {
     private val elsewhere = MutableStateFlow<SpotifyConnectCluster?>(null)
     private val mutablePlayback = MutableStateFlow<OtherDevicePlayback?>(null)
     private val mutableOtherDevices = MutableStateFlow<List<CastDevice>>(emptyList())
+
+    /** Runs one at a time, so a skip and a pause reach Spotify in the order they were given. */
+    private val requests = Channel<Request>(Channel.UNLIMITED)
+
+    /** Only the newest volume matters while the user turns it. */
+    private val volumes = Channel<Float>(Channel.CONFLATED)
+
+    private class Request(
+        val action: suspend () -> Boolean,
+        val createdAtMs: Long = SystemClock.elapsedRealtime(),
+    )
 
     override val playback: StateFlow<OtherDevicePlayback?> = mutablePlayback
 
@@ -103,10 +128,20 @@ internal object AndroidSpotifyConnect : OtherDevicePlayer {
     private val watchDeviceId by lazy { SpotifyConnect.deviceId(watchIdentityId) }
     private val watchIdentityId by lazy { client.deviceId.substringAfter('_').reversed() }
 
+    /** The watch in reach, also while it plays nothing, so Spotify can send music to it. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun watchName(): Flow<String?> =
+        combine(WatchPlayer.playback, WatchPlayer.nearby) { playback, nearby -> playback?.device?.name ?: nearby?.name }
+            .distinctUntilChanged()
+            .transformLatest { name ->
+                if (name == null) delay(WATCH_GONE_MS)
+                emit(name)
+            }.distinctUntilChanged()
+
     private suspend fun showWatch() =
         combine(
             snapshotFlow { Settings.shared.spotifyConnectEnabled to Settings.shared.spotifyConnectSignIns },
-            WatchPlayer.playback.map { it?.device?.name }.distinctUntilChanged(),
+            watchName(),
         ) { (enabled, signIns), watchName -> watchName?.takeIf { enabled } to signIns }
             .distinctUntilChanged()
             .collectLatest { (watchName, _) ->
@@ -208,7 +243,20 @@ internal object AndroidSpotifyConnect : OtherDevicePlayer {
             launch { matchSongs() }
             launch { presentPlayback() }
             launch { listOtherDevices() }
+            launch(Dispatchers.IO) {
+                for (request in requests) {
+                    if (SystemClock.elapsedRealtime() - request.createdAtMs > MAX_REQUEST_AGE_MS || !request.action()) reportFailure()
+                }
+            }
+            launch(Dispatchers.IO) { for (level in volumes) if (!client.control(SpotifyConnectCommand.Volume(level))) reportFailure() }
         }
+    }
+
+    /** Returns once the player shows what Spotify plays elsewhere, or once that is known to be nothing. */
+    suspend fun awaitReady() {
+        if (!Settings.shared.spotifyConnectEnabled) return
+        withTimeoutOrNull(READY_TIMEOUT_MS) { client.awaitReady() }
+        if (client.elsewhere.first() != null) withTimeoutOrNull(PRESENT_TIMEOUT_MS) { OtherDevices.playback.first { it != null } }
     }
 
     private fun control(command: SpotifyConnectCommand) = request { client.control(command) }
@@ -251,6 +299,7 @@ internal object AndroidSpotifyConnect : OtherDevicePlayer {
                 reportedAtMs = cluster.receivedAtMs,
                 durationMs = cluster.durationMs,
                 volume = device.volume ?: 1f,
+                isVolumeFixed = device.volume == null,
                 isShuffling = cluster.isShuffling,
                 isSmartShuffling = false,
                 repeatMode =
@@ -300,7 +349,9 @@ internal object AndroidSpotifyConnect : OtherDevicePlayer {
 
     override fun seekTo(positionMs: Long) = control(SpotifyConnectCommand.Seek(positionMs))
 
-    override fun setVolume(volume: Float) = control(SpotifyConnectCommand.Volume(volume))
+    override fun setVolume(volume: Float) {
+        volumes.trySend(volume)
+    }
 
     override fun toggleShuffle() = control(SpotifyConnectCommand.Shuffle(elsewhere.value?.isShuffling != true))
 
@@ -324,11 +375,12 @@ internal object AndroidSpotifyConnect : OtherDevicePlayer {
     }
 
     private fun request(action: suspend () -> Boolean) {
-        scope.launch(Dispatchers.IO) {
-            if (action()) return@launch
-            val message = getString(Res.string.spotify_connect_command_failed)
-            withContext(Dispatchers.Main) { Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show() }
-        }
+        requests.trySend(Request(action))
+    }
+
+    private suspend fun reportFailure() {
+        val message = getString(Res.string.spotify_connect_command_failed)
+        withContext(Dispatchers.Main) { Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show() }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

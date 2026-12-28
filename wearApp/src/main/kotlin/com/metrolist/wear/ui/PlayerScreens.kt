@@ -172,7 +172,7 @@ fun RemoteScreen(navigator: Navigator) {
         isPlaying = current.isPlaying,
         isBuffering = false,
         progress = { if (current.durationMs > 0L) current.positionMs.toFloat() / current.durationMs else 0f },
-        onToggle = { remote.send(WearRemoteCommand.TogglePlay) },
+        onToggle = { remote.send(WearRemoteCommand.SetPlaying(!current.isPlaying)) },
         onPrevious = { remote.send(WearRemoteCommand.Previous) },
         onNext = { remote.send(WearRemoteCommand.Next) },
         onVolume = { direction -> remote.send(WearRemoteCommand.SetVolume((current.volume + direction * 0.07f).coerceIn(0f, 1f))) },

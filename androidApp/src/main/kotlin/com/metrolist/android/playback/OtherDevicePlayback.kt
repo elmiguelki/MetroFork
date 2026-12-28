@@ -1,18 +1,23 @@
 package com.metrolist.android.playback
 
 import android.content.Context
+import android.media.AudioManager
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.metrolist.android.deviceconnect.AndroidDeviceConnect
 import com.metrolist.android.listentogether.AndroidListenTogetherManager
 import com.metrolist.android.spotifyconnect.AndroidSpotifyConnect
+import com.metrolist.android.spotifyconnect.deviceName
 import com.metrolist.android.wear.WatchPlayer
 import com.metrolist.shared.cast.CastConnectionStatus
 import com.metrolist.shared.cast.CastDevice
+import com.metrolist.shared.cast.CastDeviceKind
 import com.metrolist.shared.cast.CastState
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.playback.MusicQueueEntry
 import com.metrolist.shared.playback.MusicQueueState
+import com.metrolist.shared.settings.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
@@ -64,6 +69,8 @@ internal data class OtherDevicePlayback(
     val reportedAtMs: Long,
     val durationMs: Long,
     val volume: Float,
+    /** Whether the device keeps its volume to itself. */
+    val isVolumeFixed: Boolean = false,
     val isShuffling: Boolean,
     val isSmartShuffling: Boolean,
     val repeatMode: Int,
@@ -105,6 +112,12 @@ internal object OtherDevices {
 
     val playback: StateFlow<OtherDevicePlayback?> = mutablePlayback
 
+    /** Whether the user wants Spotify's playback shown while the app is closed. */
+    val listensInBackground: Boolean
+        get() = Settings.shared.spotifyConnectEnabled && Settings.shared.spotifyConnectBackground
+
+    fun listensInBackground(): Flow<Boolean> = snapshotFlow { listensInBackground }.distinctUntilChanged()
+
     /** Follows [playback], whose own position only changes when it is asked. */
     val positionMs: StateFlow<Long> = mutablePositionMs
 
@@ -137,11 +150,23 @@ internal object OtherDevices {
                     .get()
                     .lifecycle.currentStateFlow
                     .map { it.isAtLeast(Lifecycle.State.STARTED) }
-            combine(playback.map { it?.isPlaying == true }, isForeground) { isPlaying, foreground -> isPlaying && foreground }
+            combine(
+                playback.map { it?.isPlaying == true },
+                listensInBackground(),
+                isForeground,
+            ) { isPlaying, listens, foreground -> foreground && (isPlaying || listens) }
                 .distinctUntilChanged()
                 .collect { if (it) OtherDeviceService.start(context.applicationContext) }
         }
+        scope.launch { listensInBackground().collect { OtherDeviceStartReceiver.setEnabled(context.applicationContext, it) } }
     }
+
+    /** The Spotify app on this phone shows its own controls. */
+    fun playsOnThisPhone(
+        context: Context,
+        device: CastDevice,
+    ) = device.kind == CastDeviceKind.PHONE &&
+        (device.name == deviceName(context) || context.getSystemService(AudioManager::class.java).isMusicActive)
 
     /** Hides the playback until its device plays another track. */
     fun dismiss() {

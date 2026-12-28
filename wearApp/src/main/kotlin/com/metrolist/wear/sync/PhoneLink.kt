@@ -31,6 +31,10 @@ class DataLayerPhoneLink(
 
     override suspend fun open(operation: String): WearConnection {
         val nodeId = phoneNodeId() ?: throw PhoneUnavailableException()
+        if (operation == WearProtocol.OP_REMOTE) {
+            // Not awaited: the channel also works without it, only slower while the phone app is closed.
+            Wearable.getMessageClient(context).sendMessage(nodeId, WearProtocol.REMOTE_OPEN_PATH, byteArrayOf())
+        }
         val client = Wearable.getChannelClient(context)
         var channel: ChannelClient.Channel? = null
         try {

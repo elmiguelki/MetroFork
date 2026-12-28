@@ -961,6 +961,9 @@ class Settings(
     var dismissedWatchUpdate by preference("")
 
     var spotifyConnectEnabled by preference(false)
+
+    /** Stays connected to Spotify while the app is closed. Only Android offers it. */
+    var spotifyConnectBackground by preference(false)
     var spotifyConnectDeviceId by preference("")
 
     /** Counts sign-ins, so the connection can tell one from a token renewal. */
@@ -1720,6 +1723,7 @@ class Settings(
                     IosCustomFontRevisionKey,
                     "dismissedWatchUpdate",
                     "spotifyConnectEnabled",
+                    "spotifyConnectBackground",
                     "spotifyConnectDeviceId",
                     "spotifyConnectSignIns",
                     "deviceConnectEnabled",

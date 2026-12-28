@@ -32,6 +32,9 @@ object WearProtocol {
     /** A message from the phone with the [WearRemoteCommand.PlayQueue] that the watch should play. */
     const val PLAY_PATH = "/metrolist/play"
 
+    /** A message from the watch before it opens [OP_REMOTE], which keeps the phone app awake for as long as that is open. */
+    const val REMOTE_OPEN_PATH = "/metrolist/remote-open"
+
     /** A request from the phone. The watch answers with the name of its version. */
     const val APP_VERSION_PATH = "/metrolist/app-version"
 

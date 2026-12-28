@@ -1,5 +1,6 @@
 package com.metrolist.wear.sync
 
+import android.os.SystemClock
 import com.metrolist.shared.wear.WearDevice
 import com.metrolist.shared.wear.WearProtocol
 import com.metrolist.shared.wear.WearQueueEntry
@@ -13,6 +14,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -44,8 +46,31 @@ class PhoneRemote(
     /** Where the music can play, without this watch. Null until the phone answers an [observe] that asks for it. */
     val devices: StateFlow<List<WearDevice>?> = mutableDevices
 
+    /** What the user just set. The phone's states lag behind it, and the next change builds on it. */
+    @Volatile
+    private var expected = Expected()
+
+    private class Expected(
+        val volume: Float? = null,
+        val isPlaying: Boolean? = null,
+        val untilMs: Long = 0L,
+    )
+
     fun send(command: WearRemoteCommand) {
+        val previous = expected.takeIf { SystemClock.elapsedRealtime() < it.untilMs } ?: Expected()
+        val untilMs = SystemClock.elapsedRealtime() + EXPECTED_MS
+        when (command) {
+            is WearRemoteCommand.SetVolume -> expected = Expected(command.volume, previous.isPlaying, untilMs)
+            is WearRemoteCommand.SetPlaying -> expected = Expected(previous.volume, command.isPlaying, untilMs)
+            else -> Unit
+        }
+        mutableState.update { it?.withExpected() }
         commands.trySend(command)
+    }
+
+    private fun WearRemoteState.withExpected(): WearRemoteState {
+        val current = expected.takeIf { SystemClock.elapsedRealtime() < it.untilMs } ?: return this
+        return copy(volume = current.volume ?: volume, isPlaying = current.isPlaying ?: isPlaying)
     }
 
     /** Stays connected until cancelled. [request] asks for more than the player's state. */
@@ -68,6 +93,7 @@ class PhoneRemote(
                 mutableQueue.value = null
                 mutableDevices.value = null
                 isUnavailable.value = false
+                expected = Expected()
                 // Not at the start: the watch's text input delivers its answer before the screen connects again.
                 while (commands.tryReceive().isSuccess) Unit
             }
@@ -81,7 +107,7 @@ class PhoneRemote(
                 try {
                     while (isActive) {
                         val state = connection.receive<WearRemoteState>()
-                        mutableState.value = state
+                        mutableState.value = state.withExpected()
                         state.queue?.let { mutableQueue.value = it }
                         state.devices?.let { mutableDevices.value = it }
                         isUnavailable.value = false
@@ -138,6 +164,7 @@ class PhoneRemote(
 
     private companion object {
         const val RECONNECT_MS = 3_000L
+        const val EXPECTED_MS = 3_000L
         const val REQUEST_TIMEOUT_MS = 20_000L
     }
 }

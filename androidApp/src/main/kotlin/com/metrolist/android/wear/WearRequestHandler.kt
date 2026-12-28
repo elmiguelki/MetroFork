@@ -7,6 +7,7 @@ import com.metrolist.android.playback.OtherDevices
 import com.metrolist.android.playback.PlayerConnection
 import com.metrolist.android.playback.THIS_DEVICE_ID
 import com.metrolist.android.playback.forAudioDownload
+import com.metrolist.android.spotifyconnect.AndroidSpotifyConnect
 import com.metrolist.android.spotifyconnect.deviceName
 import com.metrolist.shared.cast.CastDevice
 import com.metrolist.shared.cast.CastDeviceKind
@@ -40,17 +41,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.io.File
 import java.io.IOException
@@ -96,6 +102,13 @@ internal class WearRequestHandler(
 
     @Volatile
     private var djStatus = WearDjStatus.READY
+    private val openRemotes = MutableStateFlow(0)
+
+    /** Returns when the watch no longer shows the phone's player. */
+    suspend fun awaitRemoteClosed() {
+        withTimeoutOrNull(REMOTE_OPEN_TIMEOUT_MS) { openRemotes.first { it > 0 } } ?: return
+        openRemotes.first { it == 0 }
+    }
 
     suspend fun handle(
         operation: String,
@@ -104,11 +117,30 @@ internal class WearRequestHandler(
         connection.use {
             try {
                 when (operation) {
-                    WearProtocol.OP_SYNC -> sync(it)
-                    WearProtocol.OP_SONG -> sendSong(it)
-                    WearProtocol.OP_REMOTE -> control(it)
-                    WearProtocol.OP_PLAYER -> WatchPlayer.follow(it)
-                    else -> Timber.tag(TAG).w("Unknown watch operation")
+                    WearProtocol.OP_SYNC -> {
+                        sync(it)
+                    }
+
+                    WearProtocol.OP_SONG -> {
+                        sendSong(it)
+                    }
+
+                    WearProtocol.OP_REMOTE -> {
+                        openRemotes.update { count -> count + 1 }
+                        try {
+                            control(it)
+                        } finally {
+                            openRemotes.update { count -> count - 1 }
+                        }
+                    }
+
+                    WearProtocol.OP_PLAYER -> {
+                        WatchPlayer.follow(it)
+                    }
+
+                    else -> {
+                        Timber.tag(TAG).w("Unknown watch operation")
+                    }
                 }
             } catch (error: CancellationException) {
                 throw error
@@ -177,9 +209,12 @@ internal class WearRequestHandler(
     private suspend fun control(connection: WearConnection) {
         if (djStatus != WearDjStatus.WORKING) djStatus = WearDjStatus.READY
         withContext(Dispatchers.Main) { playerConnection.awaitConnected() }
+        // Until Spotify answers, the watch would show this phone's own player and control that one instead.
+        if (!playerConnection.localPlayback.isPlaying.value) AndroidSpotifyConnect.awaitReady()
         val showsQueue = AtomicBoolean()
         val showsDevices = AtomicBoolean()
         val completedCommands = AtomicInteger()
+        val refresh = Channel<Unit>(Channel.CONFLATED)
         coroutineScope {
             val updates =
                 launch {
@@ -198,7 +233,7 @@ internal class WearRequestHandler(
                         previous = state
                         sentQueue = queue
                         sentDevices = devices
-                        delay(REMOTE_UPDATE_INTERVAL_MS)
+                        withTimeoutOrNull(REMOTE_UPDATE_INTERVAL_MS) { refresh.receive() }
                     }
                 }
             try {
@@ -219,6 +254,7 @@ internal class WearRequestHandler(
                         }
                     }
                     completedCommands.incrementAndGet()
+                    refresh.trySend(Unit)
                 }
             } finally {
                 updates.cancel()
@@ -399,6 +435,7 @@ internal class WearRequestHandler(
         const val PLAYBACK_CHANGE_DELAY_MS = 2_000L
         const val PAUSED_ACTIVE_MS = 10 * 60_000L
         const val REMOTE_UPDATE_INTERVAL_MS = 1_000L
+        const val REMOTE_OPEN_TIMEOUT_MS = 20_000L
 
         /** Keeps each change of song small enough for Bluetooth. */
         const val MAX_QUEUE_ENTRIES = 100

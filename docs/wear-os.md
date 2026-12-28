@@ -15,6 +15,8 @@ The messages are defined in `com.metrolist.shared.wear.WearProtocol`. Every oper
 | `/metrolist/v1/remote` | The watch shows and controls the phone's player for as long as the channel is open. `ShowQueue` adds the current song and the next 99 to the states, and the phone sends them again only when they change. `deviceName` names another device that plays instead of the phone, and the volume is then that device's. |
 | `/metrolist/v1/player` | The phone shows and controls what the watch plays by itself. The watch keeps the channel open while it plays and for ten minutes after a pause, and sends a state only when something changes, because the phone counts the position on. `MoveToPhone` makes the watch hand its queue over. |
 
+Before it opens the remote channel, the watch sends the message `/metrolist/remote-open`. `WearRemoteHoldService` answers it by keeping the phone app awake until the channel closes. With Spotify Connect on, the phone sends its first state once it knows what Spotify plays, so the first commands do not reach its own player instead.
+
 `ShowDevices` adds the phone, the other Spotify devices and the cast receivers to the states of the remote channel, and `PlayOn` moves the music to one of them or to the watch.
 
 To play on the watch, the phone sends the message `/metrolist/play` with up to 100 songs and the position. It first opens the watch app with the link `<package name>://player`, because Wear OS only lets an open app start playback and ask for headphones. The music goes on where it was until the watch reports that it plays.

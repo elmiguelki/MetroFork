@@ -1,6 +1,7 @@
 package com.metrolist.android.wear
 
 import com.google.android.gms.wearable.ChannelClient
+import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
 import com.metrolist.android.App
@@ -10,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.android.ext.android.get
 import timber.log.Timber
 
@@ -25,6 +27,26 @@ class WearTransferService : WearChannelService() {
     override fun onChannelOpened(channel: ChannelClient.Channel) {
         // Play services keeps this process running only until the callback returns.
         runBlocking { serve(channel) }
+    }
+}
+
+/**
+ * Keeps this process running while the watch shows the phone's player. Android would otherwise suspend a closed app after a
+ * few seconds, and the watch's commands would wait until something else wakes it.
+ */
+class WearRemoteHoldService : WearableListenerService() {
+    override fun onMessageReceived(message: MessageEvent) {
+        if (message.path != WearProtocol.REMOTE_OPEN_PATH) return
+        runBlocking {
+            withTimeoutOrNull(MAX_HOLD_MS) {
+                App.instance.startup.await()
+                App.instance.get<WearRequestHandler>().awaitRemoteClosed()
+            }
+        }
+    }
+
+    private companion object {
+        const val MAX_HOLD_MS = 600_000L
     }
 }
 

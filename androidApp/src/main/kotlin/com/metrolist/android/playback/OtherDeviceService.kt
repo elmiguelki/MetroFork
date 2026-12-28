@@ -4,12 +4,15 @@ import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.drawable.Icon
 import android.media.MediaMetadata
+import android.media.VolumeProvider
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
@@ -24,30 +27,55 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
+import com.metrolist.android.App
 import com.metrolist.android.MainActivity
 import com.metrolist.android.R
+import com.metrolist.android.spotifyconnect.AndroidSpotifyConnect
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.connected_devices
 import com.metrolist.shared.generated.resources.next
 import com.metrolist.shared.generated.resources.pause
 import com.metrolist.shared.generated.resources.play
 import com.metrolist.shared.generated.resources.previous
+import com.metrolist.shared.generated.resources.spotify_connect_background
+import com.metrolist.shared.generated.resources.spotify_connect_background_waiting
 import com.metrolist.shared.settings.displayNames
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import timber.log.Timber
+import kotlin.math.roundToInt
 
-/** Media notification for what another device plays. It also keeps the connection to it alive in the background. */
+/**
+ * Media notification for what another device plays. It also keeps the connection to it alive in the background. If the user
+ * wants Spotify detected while the app is closed, it stays when nothing plays and shows a silent notification instead.
+ */
 class OtherDeviceService : Service() {
     private val scope = MainScope()
     private lateinit var session: MediaSession
     private lateinit var labels: Map<StringResource, String>
     private var artwork: Pair<String, Bitmap>? = null
+    private var volume: OtherDeviceVolume? = null
+
+    /** The settings may not be ready yet. Until then, a start without playback can only mean that this listens. */
+    private var isListening = OtherDevices.playback.value == null
+    private lateinit var notification: Notification
+
+    /** The connection can die unnoticed while the phone sleeps. */
+    private val screenReceiver =
+        object : BroadcastReceiver() {
+            override fun onReceive(
+                context: Context,
+                intent: Intent,
+            ) {
+                if (isListening && (application as App).startup.isReady) AndroidSpotifyConnect.client.checkConnection()
+            }
+        }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -61,13 +89,21 @@ class OtherDeviceService : Service() {
                     Res.string.pause,
                     Res.string.play,
                     Res.string.previous,
+                    Res.string.spotify_connect_background,
+                    Res.string.spotify_connect_background_waiting,
                 ).associateWith { getString(it) }
             }
-        NotificationManagerCompat.from(this).createNotificationChannel(
-            NotificationChannelCompat
-                .Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_LOW)
-                .setName(label(Res.string.connected_devices))
-                .build(),
+        NotificationManagerCompat.from(this).createNotificationChannelsCompat(
+            listOf(
+                NotificationChannelCompat
+                    .Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_LOW)
+                    .setName(label(Res.string.connected_devices))
+                    .build(),
+                NotificationChannelCompat
+                    .Builder(LISTENING_CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_MIN)
+                    .setName(label(Res.string.spotify_connect_background))
+                    .build(),
+            ),
         )
         session =
             MediaSession(this, "OtherDevice").apply {
@@ -86,16 +122,26 @@ class OtherDeviceService : Service() {
                         override fun onSeekTo(positionMs: Long) = control { seekTo(positionMs) }
                     },
                 )
-                isActive = true
             }
-        show(OtherDevices.playback.value)
+        OtherDevices.playback.value?.let(::show) ?: showListening()
+        ContextCompat.registerReceiver(
+            this,
+            screenReceiver,
+            IntentFilter(Intent.ACTION_SCREEN_ON),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         scope.launch {
-            OtherDevices.playback.collectLatest { playback ->
-                if (playback == null) {
-                    stopSelf()
-                } else {
+            (application as App).startup.await()
+            combine(OtherDevices.playback, OtherDevices.listensInBackground(), ::Pair).collectLatest { (playback, listens) ->
+                isListening = listens
+                val hidden = listens && playback != null && OtherDevices.playsOnThisPhone(this@OtherDeviceService, playback.device)
+                if (playback != null && !hidden) {
                     show(playback)
                     if (loadArtwork(playback)) show(playback)
+                } else if (listens) {
+                    showListening()
+                } else {
+                    stopSelf()
                 }
             }
         }
@@ -119,11 +165,18 @@ class OtherDeviceService : Service() {
             ACTION_PREVIOUS -> {
                 control { previous() }
             }
+
+            // Every start of a foreground service has to show its notification.
+            else -> {
+                startForeground()
+            }
         }
-        return START_NOT_STICKY
+        val listens = if ((application as App).startup.isReady) OtherDevices.listensInBackground else isListening
+        return if (listens) START_STICKY else START_NOT_STICKY
     }
 
     override fun onDestroy() {
+        unregisterReceiver(screenReceiver)
         scope.cancel()
         session.release()
         super.onDestroy()
@@ -152,22 +205,88 @@ class OtherDeviceService : Service() {
         return true
     }
 
-    private fun show(playback: OtherDevicePlayback?) {
-        val cover = artwork?.takeIf { it.first == playback?.song?.thumbnail }?.second
-        val isPlaying = playback?.isPlaying == true
-        val title = playback?.song?.title.orEmpty()
-        val artist =
-            playback
-                ?.song
-                ?.artists
-                .orEmpty()
-                .displayNames()
+    /** Sends the volume of the system's media controls, on the phone and on a watch, to the other device. */
+    private inner class OtherDeviceVolume(
+        val deviceId: String,
+        val isFixed: Boolean,
+        initial: Int,
+    ) : VolumeProvider(if (isFixed) VOLUME_CONTROL_FIXED else VOLUME_CONTROL_ABSOLUTE, VOLUME_STEPS, initial) {
+        private var changedAtMs = 0L
+
+        override fun onSetVolumeTo(volume: Int) {
+            if (isFixed) return
+            val level = volume.coerceIn(0, VOLUME_STEPS)
+            changedAtMs = SystemClock.elapsedRealtime()
+            currentVolume = level
+            control { setVolume(level.toFloat() / VOLUME_STEPS) }
+        }
+
+        override fun onAdjustVolume(direction: Int) {
+            if (direction != 0) onSetVolumeTo(currentVolume + direction)
+        }
+
+        /** The device's own report can be older than what the user just set. */
+        fun report(level: Int) {
+            if (level != currentVolume && SystemClock.elapsedRealtime() - changedAtMs > VOLUME_HOLD_MS) currentVolume = level
+        }
+    }
+
+    private fun showVolume(playback: OtherDevicePlayback) {
+        val level = (playback.volume * VOLUME_STEPS).roundToInt()
+        val current = volume
+        if (current?.deviceId == playback.device.id && current.isFixed == playback.isVolumeFixed) {
+            current.report(level)
+        } else {
+            volume = OtherDeviceVolume(playback.device.id, playback.isVolumeFixed, level).also(session::setPlaybackToRemote)
+        }
+    }
+
+    private fun openApp(): PendingIntent =
+        PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+
+    private fun showListening() {
+        session.isActive = false
+        notification =
+            notificationBuilder(LISTENING_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(label(Res.string.spotify_connect_background_waiting))
+                .setContentIntent(openApp())
+                .setShowWhen(false)
+                .setOngoing(true)
+                .build()
+        startForeground()
+    }
+
+    private fun startForeground() {
+        // Android limits when media playback may start on its own, and nothing plays on this phone.
+        val type =
+            when {
+                isListening && Build.VERSION.SDK_INT >= 34 -> ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                Build.VERSION.SDK_INT >= 29 -> ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                else -> 0
+            }
+        try {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+        } catch (error: IllegalStateException) {
+            // Android can refuse when it restarts the service itself. The next return to the app starts it again.
+            Timber.tag("OtherDevices").w(error, "Service not kept in the foreground")
+            stopSelf()
+        }
+    }
+
+    private fun show(playback: OtherDevicePlayback) {
+        showVolume(playback)
+        session.isActive = true
+        val cover = artwork?.takeIf { it.first == playback.song.thumbnail }?.second
+        val isPlaying = playback.isPlaying
+        val title = playback.song.title
+        val artist = playback.song.artists.displayNames()
         session.setMetadata(
             MediaMetadata
                 .Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, listOfNotNull(artist, playback?.device?.name).joinToString(" • "))
-                .putLong(MediaMetadata.METADATA_KEY_DURATION, playback?.durationMs ?: 0)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, listOf(artist, playback.device.name).joinToString(" • "))
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, playback.durationMs)
                 .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, cover)
                 .build(),
         )
@@ -179,21 +298,19 @@ class OtherDeviceService : Service() {
                         PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SEEK_TO,
                 ).setState(
                     if (isPlaying) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
-                    playback?.positionMs ?: 0,
+                    playback.positionMs,
                     if (isPlaying) 1f else 0f,
                     SystemClock.elapsedRealtime(),
                 ).build(),
         )
-        val open =
-            PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val notification =
-            notificationBuilder()
+        notification =
+            notificationBuilder(CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(title)
                 .setContentText(artist)
-                .setSubText(playback?.device?.name)
+                .setSubText(playback.device.name)
                 .setLargeIcon(cover)
-                .setContentIntent(open)
+                .setContentIntent(openApp())
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setCategory(Notification.CATEGORY_TRANSPORT)
                 .addAction(action(R.drawable.ic_notification_skip_previous, Res.string.previous, ACTION_PREVIOUS))
@@ -206,13 +323,12 @@ class OtherDeviceService : Service() {
                 ).addAction(action(R.drawable.ic_notification_skip_next, Res.string.next, ACTION_NEXT))
                 .setStyle(Notification.MediaStyle().setMediaSession(session.sessionToken).setShowActionsInCompactView(0, 1, 2))
                 .build()
-        val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+        startForeground()
     }
 
     @Suppress("DEPRECATION")
-    private fun notificationBuilder(): Notification.Builder =
-        if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL_ID) else Notification.Builder(this)
+    private fun notificationBuilder(channelId: String): Notification.Builder =
+        if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channelId) else Notification.Builder(this)
 
     private fun action(
         icon: Int,
@@ -226,8 +342,11 @@ class OtherDeviceService : Service() {
 
     companion object {
         private const val CHANNEL_ID = "other_device"
+        private const val LISTENING_CHANNEL_ID = "spotify_background"
         private const val NOTIFICATION_ID = 7_301
         private const val ARTWORK_SIZE = 512
+        private const val VOLUME_STEPS = 20
+        private const val VOLUME_HOLD_MS = 2_000L
         private const val ACTION_TOGGLE = "com.metrolist.android.otherdevice.TOGGLE"
         private const val ACTION_NEXT = "com.metrolist.android.otherdevice.NEXT"
         private const val ACTION_PREVIOUS = "com.metrolist.android.otherdevice.PREVIOUS"

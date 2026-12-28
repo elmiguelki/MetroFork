@@ -2045,6 +2045,11 @@
     <string name="spotify_connect_elsewhere">Spotify plays on %1$s</string>
     <!-- Translators: Shown in the player. %1$s is the name of the other device that plays the song, such as a computer or a speaker. -->
     <string name="playing_on_device">Playing on %1$s</string>
+    <!-- Translators: Switch that keeps the connection to Spotify while Metrolist is closed. -->
+    <string name="spotify_connect_background">Detect Spotify in the background</string>
+    <string name="spotify_connect_background_desc">Shows media controls for what Spotify plays on your other devices, also while Metrolist is closed. Keeps a silent notification and uses some extra battery.</string>
+    <!-- Translators: Silent notification while Metrolist stays connected to Spotify and nothing plays. -->
+    <string name="spotify_connect_background_waiting">Waiting for music on Spotify</string>
     <!-- Translators: Shown when Spotify rejects a control, for example because the account's plan does not allow it. -->
     <string name="spotify_connect_command_failed">Spotify did not accept this action</string>
     <!-- Translators: Shown on the phone when it could not move the music to the watch. -->

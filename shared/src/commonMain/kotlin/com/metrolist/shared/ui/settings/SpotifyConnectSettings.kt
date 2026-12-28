@@ -6,6 +6,8 @@ import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.import_provider_spotify
 import com.metrolist.shared.generated.resources.integration_off
 import com.metrolist.shared.generated.resources.settings_spotify_connect_overview
+import com.metrolist.shared.generated.resources.spotify_connect_background
+import com.metrolist.shared.generated.resources.spotify_connect_background_desc
 import com.metrolist.shared.generated.resources.spotify_connect_elsewhere
 import com.metrolist.shared.generated.resources.spotify_connect_elsewhere_none
 import com.metrolist.shared.generated.resources.spotify_connect_enable
@@ -82,6 +84,13 @@ internal fun SettingsUiRegistryBuilder.spotifyConnectPage(host: SpotifyConnectSe
                             .ifEmpty { null },
                     enabled = false,
                 ) {}
+                switch(
+                    id = "spotifyConnectBackground",
+                    title = stringResource(Res.string.spotify_connect_background),
+                    checked = Settings.shared.spotifyConnectBackground,
+                    description = stringResource(Res.string.spotify_connect_background_desc),
+                    onCheckedChange = { Settings.shared.spotifyConnectBackground = it },
+                )
             }
         }
     }

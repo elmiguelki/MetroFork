@@ -27,6 +27,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -38,10 +39,13 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import meow.nyx.spotlib.LogLevel
 import meow.nyx.spotlib.SpotifyClient
@@ -76,8 +80,14 @@ class SpotifyConnect(
 
     val status: StateFlow<SpotifyConnectStatus> = mutableStatus
 
-    @Volatile
-    private var connectedClient: SpotifyClient? = null
+    /** Null until Spotify has accepted this device, which it needs before it passes commands on. */
+    private val connectedClient = MutableStateFlow<SpotifyClient?>(null)
+
+    /** Counts Spotify's messages, which shows that the connection is alive. */
+    private val received = MutableStateFlow(0L)
+
+    /** Asks for an early check of the connection, or for an early attempt at a new one. */
+    private val probes = Channel<Unit>(Channel.CONFLATED)
 
     @Volatile
     private var details: SpotifyConnectTrack? = null
@@ -127,12 +137,13 @@ class SpotifyConnect(
                 }
                 if (mutableStatus.value == SpotifyConnectStatus.CONNECTED) backoff = MIN_BACKOFF
                 isActiveConfirmed = false
-                connectedClient = null
-                delay(backoff)
+                connectedClient.value = null
+                // Someone who waits for the connection should not wait for the pause as well.
+                withTimeoutOrNull(backoff) { probes.receive() }
                 backoff = (backoff * 2).coerceAtMost(MAX_BACKOFF)
             }
         } finally {
-            connectedClient = null
+            connectedClient.value = null
             mutableCluster.value = null
             isActive.value = false
             isActiveConfirmed = false
@@ -140,6 +151,20 @@ class SpotifyConnect(
                 mutableStatus.value = SpotifyConnectStatus.OFF
             }
         }
+    }
+
+    /** Finds out soon whether the connection still works, and replaces it if not. */
+    fun checkConnection() {
+        probes.trySend(Unit)
+    }
+
+    /** Waits until Spotify has told what the account plays, or until it is clear that it will not. */
+    suspend fun awaitReady() {
+        // Android may have suspended the app since the last message, so the connection can be dead without a sign of it.
+        val before = received.value
+        probes.trySend(Unit)
+        if (status.value == SpotifyConnectStatus.CONNECTED) received.first { it != before }
+        status.first { it != SpotifyConnectStatus.OFF && it != SpotifyConnectStatus.CONNECTING }
     }
 
     /** Asks the device in use to do something. False when Spotify does not accept it. */
@@ -153,7 +178,7 @@ class SpotifyConnect(
             if (command is SpotifyConnectCommand.Volume) {
                 send(HttpMethod.Put, "connect/volume", target, SpotifyConnectProtocol.volume(command.level))
             } else {
-                send(HttpMethod.Post, "player/command", target, SpotifyConnectProtocol.remoteCommand(command, randomHex(16)))
+                send(HttpMethod.Post, "player/command", target, SpotifyConnectProtocol.remoteCommand(command, randomHex(16)), command)
             }
         if (!isAccepted) mutableCluster.compareAndSet(expected, before)
         return isAccepted
@@ -167,8 +192,24 @@ class SpotifyConnect(
         operation: String,
         target: String,
         body: JsonObject,
+        command: SpotifyConnectCommand? = null,
     ): Boolean {
-        val client = connectedClient ?: return false
+        // Repeating one of these does no harm, unlike a skip that Spotify may have run without answering.
+        val isRepeatable = command != SpotifyConnectCommand.Next && command != SpotifyConnectCommand.Previous
+        if (sendOnce(method, operation, target, body)) return true
+        probes.trySend(Unit)
+        if (!isRepeatable) return false
+        delay(RETRY_DELAY)
+        return sendOnce(method, operation, target, body)
+    }
+
+    private suspend fun sendOnce(
+        method: HttpMethod,
+        operation: String,
+        target: String,
+        body: JsonObject,
+    ): Boolean {
+        val client = withTimeoutOrNull(CONNECT_TIMEOUT) { connectedClient.filterNotNull().first() } ?: return false
         return try {
             client.ensureAuth()
             val response =
@@ -244,14 +285,16 @@ class SpotifyConnect(
                 val ping =
                     launch {
                         while (true) {
-                            delay(PING_INTERVAL)
+                            withTimeoutOrNull(PING_INTERVAL) { probes.receive() }
+                            val before = received.value
                             send("""{"type":"ping"}""")
+                            withTimeoutOrNull(PONG_TIMEOUT) { received.first { it != before } } ?: error("Spotify stopped answering")
                         }
                     }
                 val describer = launch { describeTracks(client) }
-                connectedClient = client
                 var publisher: Job? = null
                 for (frame in incoming) {
+                    received.value++
                     val message = (frame as? Frame.Text)?.readText()?.let(SpotifyConnectProtocol::parse) ?: continue
                     when (message.text("type")) {
                         "message" -> {
@@ -430,6 +473,7 @@ class SpotifyConnect(
             isNewDevice = false
             hasPublishedPlayback = visible != null
             if (visible != null) lastPublished = visible
+            connectedClient.value = client
             mutableStatus.value = SpotifyConnectStatus.CONNECTED
         }
     }
@@ -496,6 +540,9 @@ class SpotifyConnect(
         private const val CONNECT_URL = "https://spclient.wg.spotify.com/connect-state/v1"
         private const val MAX_RESPONSE_BYTES = 1024 * 1024
         private val PING_INTERVAL = 30.seconds
+        private val PONG_TIMEOUT = 5.seconds
+        private val CONNECT_TIMEOUT = 6.seconds
+        private val RETRY_DELAY = 1.seconds
         private val MIN_BACKOFF = 2.seconds
         private val MAX_BACKOFF = 1.minutes
         private val PAUSED_VISIBLE = 10.minutes
